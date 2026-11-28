@@ -16,7 +16,7 @@ Logout (`DELETE /users/{id}/sessions`), a password change and deleting the user 
 
 ## Gateway
 
-Through Traefik (server `/api`, for example `http://localhost:8080/api/users/login`) register, login and refresh are public, everything else needs a token. \
+Through Traefik (server `http://localhost:8080/api`, for example `http://localhost:8080/api/users/login`) register, login and refresh are public, everything else needs a token. \
 For other services Traefik calls `GET /auth/verify` and passes `X-User-Id` and `X-User-Role` on.
 
 ## Roles
@@ -43,8 +43,8 @@ Every error from this service is JSON like `{\"error\": \"user not found\"}`. Th
         description = API_DESCRIPTION
     ),
     servers(
-        (url = "/", description = "Direct to the users service (dev port 8081)"),
-        (url = "/api", description = "Through the Traefik gateway (port 8080)")
+        (url = "http://localhost:8080/api", description = "Through the Traefik gateway (port 8080)"),
+        (url = "http://localhost:8081", description = "Direct to the users service (dev port 8081)")
     ),
     tags(
         (name = "auth", description = "Register, login, refresh, logout and the token check for Traefik"),

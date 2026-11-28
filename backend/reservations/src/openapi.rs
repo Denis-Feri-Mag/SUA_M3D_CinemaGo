@@ -7,8 +7,8 @@ const API_DESCRIPTION: &str = "Reservations service of CinemaGo. Users book seat
 
 ## How to call it
 
-- **Through the Traefik gateway** (server `/api`, for example `http://localhost:8080/api/reservations`): log in with `POST /api/users/login`, then send `Authorization: Bearer <token>` (use the Authorize button). Traefik checks the token with the users service and passes `X-User-Id` and `X-User-Role` on to this service. Headers with those names sent by the client are replaced by Traefik.
-- **Directly** (server `/`, dev port 8084): there is no token check, set `X-User-Id` and `X-User-Role` yourself.
+- **Through the Traefik gateway** (server `http://localhost:8080/api`, for example `http://localhost:8080/api/reservations`): log in with `POST /api/users/login`, then send `Authorization: Bearer <token>` (use the Authorize button). Traefik checks the token with the users service and passes `X-User-Id` and `X-User-Role` on to this service. Headers with those names sent by the client are replaced by Traefik.
+- **Directly** (server `http://localhost:8084`): there is no token check, set `X-User-Id` and `X-User-Role` yourself.
 
 Without a logged in user the service answers 401. Users can only see and change their own reservations (403 otherwise), admins can see and change all of them.
 
@@ -34,8 +34,8 @@ Every error from this service is JSON like `{\"error\": \"reservation not found\
         description = API_DESCRIPTION
     ),
     servers(
-        (url = "/", description = "Direct to the reservations service (dev port 8084), set X-User-Id and X-User-Role yourself"),
-        (url = "/api", description = "Through the Traefik gateway (port 8080), use a bearer token")
+        (url = "http://localhost:8080/api", description = "Through the Traefik gateway (port 8080), use a bearer token"),
+        (url = "http://localhost:8084", description = "Direct to the reservations service (dev port 8084), set X-User-Id and X-User-Role yourself")
     ),
     tags(
         (name = "reservations", description = "Book, list, change and cancel seat reservations"),

@@ -54,6 +54,7 @@ pub async fn get_users(
     description = "Returns one user by id. Read from the Valkey cache when possible.\n\n\
 **Who can call it:** inside docker every service can call it without a token (`http://users:8080/users/{id}`), for example to check that a user exists. \
 Through the gateway (`/api/users/{id}`) any logged in user can call it with a bearer token.",
+    security(("bearerAuth" = [])),
     params(("id" = i32, Path, description = "User id", example = 7)),
     responses(
         (status = 200, description = "The user.", body = UserResponse, example = json!({ "id": 7, "name": "Test User", "email": "user@example.com", "role": "user", "createdAt": "2026-11-20T10:15:00Z" })),
