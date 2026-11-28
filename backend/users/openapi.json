@@ -2,17 +2,17 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CinemaGo users service",
-    "description": "Users service of CinemaGo. Handles accounts, login with JWT access tokens and refresh tokens, roles, and the token check that the Traefik gateway runs before every protected request.\n\n## How to log in\n\n1. `POST /users/register` with name, email and password (or use the admin from ADMIN_EMAIL and ADMIN_PASSWORD).\n2. `POST /users/login` returns `token` (access token, valid ACCESS_TOKEN_MINUTES, default 15) and `refreshToken` (valid 7 days, works once).\n3. Send `Authorization: Bearer <token>` on protected calls (use the Authorize button).\n4. When the access token expires, `POST /users/refresh` with the refresh token gives new tokens.\n\nLogout (`DELETE /users/{id}/sessions`), a password change and deleting the user make all older tokens stop working.\n\n## Gateway\n\nThrough Traefik (server `/api`, for example `http://localhost:8080/api/users/login`) register, login and refresh are public, everything else needs a token. For other services Traefik calls `GET /auth/verify` and passes `X-User-Id` and `X-User-Role` on.\n\n## Roles\n\n`user` can read and change only their own account. `admin` can list all users, change roles and change or delete any user. There is always at least one admin: the last admin cannot be deleted or made a user.\n\n## Rate limit\n\nRegister, login and refresh allow RATE_LIMIT_REQUESTS calls (default 10) per client IP and path in RATE_LIMIT_WINDOW_SECONDS (default 60). After that they answer 429 with a `Retry-After` header in seconds.\n\n## Validation\n\nName 1 to 100 characters (not only spaces), a valid email (saved in lowercase, unique), password 6 to 128 characters. Broken rules return 400 like `{\"error\": \"email: must be a valid email\"}`.\n\n## Errors\n\nEvery error from this service is JSON like `{\"error\": \"user not found\"}`. This includes bad JSON bodies (400, 415, 422), bad path or query values (400) and unknown paths (404). When the service is down, the gateway itself answers 502 or 503 without a JSON body.",
+    "description": "Users service of CinemaGo. Handles accounts, login with JWT access tokens and refresh tokens, roles, and the token check that the Traefik gateway runs before every protected request.\n\n## How to log in\n\n1. `POST /users/register` with name, email and password (or use the admin from ADMIN_EMAIL and ADMIN_PASSWORD).\n2. `POST /users/login` returns `token` (access token, valid ACCESS_TOKEN_MINUTES, default 15) and `refreshToken` (valid 7 days, works once).\n3. Send `Authorization: Bearer <token>` on protected calls (use the Authorize button).\n4. When the access token expires, `POST /users/refresh` with the refresh token gives new tokens.\n\nLogout (`DELETE /users/{id}/sessions`), a password change and deleting the user make all older tokens stop working.\n\n## Gateway\n\nThrough Traefik (server `http://localhost:8080/api`, for example `http://localhost:8080/api/users/login`) register, login and refresh are public, everything else needs a token. For other services Traefik calls `GET /auth/verify` and passes `X-User-Id` and `X-User-Role` on.\n\n## Roles\n\n`user` can read and change only their own account. `admin` can list all users, change roles and change or delete any user. There is always at least one admin: the last admin cannot be deleted or made a user.\n\n## Rate limit\n\nRegister, login and refresh allow RATE_LIMIT_REQUESTS calls (default 10) per client IP and path in RATE_LIMIT_WINDOW_SECONDS (default 60). After that they answer 429 with a `Retry-After` header in seconds.\n\n## Validation\n\nName 1 to 100 characters (not only spaces), a valid email (saved in lowercase, unique), password 6 to 128 characters. Broken rules return 400 like `{\"error\": \"email: must be a valid email\"}`.\n\n## Errors\n\nEvery error from this service is JSON like `{\"error\": \"user not found\"}`. This includes bad JSON bodies (400, 415, 422), bad path or query values (400) and unknown paths (404). When the service is down, the gateway itself answers 502 or 503 without a JSON body.",
     "version": "1.0.0"
   },
   "servers": [
     {
-      "url": "/",
-      "description": "Direct to the users service (dev port 8081)"
+      "url": "http://localhost:8080/api",
+      "description": "Through the Traefik gateway (port 8080)"
     },
     {
-      "url": "/api",
-      "description": "Through the Traefik gateway (port 8080)"
+      "url": "http://localhost:8081",
+      "description": "Direct to the users service (dev port 8081)"
     }
   ],
   "paths": {
@@ -1031,7 +1031,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       },
       "put": {
         "tags": [

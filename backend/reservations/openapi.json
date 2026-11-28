@@ -2,17 +2,17 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CinemaGo reservations service",
-    "description": "Reservations service of CinemaGo. Users book seats for a screening, change or remove seats while the reservation is pending, and cancel it.\n\n## How to call it\n\n- **Through the Traefik gateway** (server `/api`, for example `http://localhost:8080/api/reservations`): log in with `POST /api/users/login`, then send `Authorization: Bearer <token>` (use the Authorize button). Traefik checks the token with the users service and passes `X-User-Id` and `X-User-Role` on to this service. Headers with those names sent by the client are replaced by Traefik.\n- **Directly** (server `/`, dev port 8084): there is no token check, set `X-User-Id` and `X-User-Role` yourself.\n\nWithout a logged in user the service answers 401. Users can only see and change their own reservations (403 otherwise), admins can see and change all of them.\n\nPublic without a token: `GET /health`, `GET /reservations/screenings/{screeningId}/seats`, `/docs` and `/openapi.json`.\n\n## Reservation status\n\n`pending` after booking, `paid` after payment (payments service, later), `cancelled` after cancel. Seats can only be changed while the reservation is `pending`.\n\n## Seats\n\nA seat is a row and a seat number, both 1 to 50. One reservation has 1 to 10 seats. A seat can only be taken once per screening, cancelled reservations and removed seats free their seats again.\n\n## Errors\n\nEvery error from this service is JSON like `{\"error\": \"reservation not found\"}`. This includes bad JSON bodies (400, 415, 422), bad path or query values (400) and unknown paths (404). When the service is down, the gateway itself answers 502 or 503 without a JSON body.",
+    "description": "Reservations service of CinemaGo. Users book seats for a screening, change or remove seats while the reservation is pending, and cancel it.\n\n## How to call it\n\n- **Through the Traefik gateway** (server `http://localhost:8080/api`, for example `http://localhost:8080/api/reservations`): log in with `POST /api/users/login`, then send `Authorization: Bearer <token>` (use the Authorize button). Traefik checks the token with the users service and passes `X-User-Id` and `X-User-Role` on to this service. Headers with those names sent by the client are replaced by Traefik.\n- **Directly** (server `http://localhost:8084`): there is no token check, set `X-User-Id` and `X-User-Role` yourself.\n\nWithout a logged in user the service answers 401. Users can only see and change their own reservations (403 otherwise), admins can see and change all of them.\n\nPublic without a token: `GET /health`, `GET /reservations/screenings/{screeningId}/seats`, `/docs` and `/openapi.json`.\n\n## Reservation status\n\n`pending` after booking, `paid` after payment (payments service, later), `cancelled` after cancel. Seats can only be changed while the reservation is `pending`.\n\n## Seats\n\nA seat is a row and a seat number, both 1 to 50. One reservation has 1 to 10 seats. A seat can only be taken once per screening, cancelled reservations and removed seats free their seats again.\n\n## Errors\n\nEvery error from this service is JSON like `{\"error\": \"reservation not found\"}`. This includes bad JSON bodies (400, 415, 422), bad path or query values (400) and unknown paths (404). When the service is down, the gateway itself answers 502 or 503 without a JSON body.",
     "version": "1.0.0"
   },
   "servers": [
     {
-      "url": "/",
-      "description": "Direct to the reservations service (dev port 8084), set X-User-Id and X-User-Role yourself"
+      "url": "http://localhost:8080/api",
+      "description": "Through the Traefik gateway (port 8080), use a bearer token"
     },
     {
-      "url": "/api",
-      "description": "Through the Traefik gateway (port 8080), use a bearer token"
+      "url": "http://localhost:8084",
+      "description": "Direct to the reservations service (dev port 8084), set X-User-Id and X-User-Role yourself"
     }
   ],
   "paths": {
