@@ -160,7 +160,7 @@ async fn register_login_and_get_user_with_database() {
     assert!(login_body["token"].is_string());
     assert!(login_body["refreshToken"].is_string());
 
-    let get_user = Request::get(format!("/users/{}", user["id"]))
+    let get_user = Request::get(format!("/users/{}", user["id"].as_str().unwrap()))
         .body(Body::empty())
         .unwrap();
     let (status, found_user) = send(app, get_user).await;

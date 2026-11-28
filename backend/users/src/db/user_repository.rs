@@ -1,4 +1,5 @@
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::models::user::UserRow;
 
@@ -7,14 +8,14 @@ pub async fn get_users_page(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<UserRow>, sqlx::Error> {
-    sqlx::query_as::<_, UserRow>("SELECT * FROM users ORDER BY id LIMIT $1 OFFSET $2")
+    sqlx::query_as::<_, UserRow>("SELECT * FROM users ORDER BY created_at, id LIMIT $1 OFFSET $2")
         .bind(limit)
         .bind(offset)
         .fetch_all(pool)
         .await
 }
 
-pub async fn get_user_by_id(pool: &PgPool, user_id: i32) -> Result<Option<UserRow>, sqlx::Error> {
+pub async fn get_user_by_id(pool: &PgPool, user_id: Uuid) -> Result<Option<UserRow>, sqlx::Error> {
     sqlx::query_as::<_, UserRow>("SELECT * FROM users WHERE id = $1")
         .bind(user_id)
         .fetch_optional(pool)
@@ -60,7 +61,7 @@ pub async fn insert_user(
 
 pub async fn update_user(
     pool: &PgPool,
-    user_id: i32,
+    user_id: Uuid,
     name: &str,
     email: &str,
 ) -> Result<Option<UserRow>, sqlx::Error> {
@@ -74,7 +75,7 @@ pub async fn update_user(
 
 pub async fn update_role(
     pool: &PgPool,
-    user_id: i32,
+    user_id: Uuid,
     role: &str,
 ) -> Result<Option<UserRow>, sqlx::Error> {
     sqlx::query_as::<_, UserRow>("UPDATE users SET role = $1 WHERE id = $2 RETURNING *")
@@ -85,7 +86,7 @@ pub async fn update_role(
 }
 
 // Returns true if a row was deleted
-pub async fn delete_user(pool: &PgPool, user_id: i32) -> Result<bool, sqlx::Error> {
+pub async fn delete_user(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(user_id)
         .execute(pool)
@@ -94,7 +95,7 @@ pub async fn delete_user(pool: &PgPool, user_id: i32) -> Result<bool, sqlx::Erro
 }
 
 // Old tokens stop working because their version no longer matches
-pub async fn increase_token_version(pool: &PgPool, user_id: i32) -> Result<bool, sqlx::Error> {
+pub async fn increase_token_version(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("UPDATE users SET token_version = token_version + 1 WHERE id = $1")
         .bind(user_id)
         .execute(pool)
@@ -105,7 +106,7 @@ pub async fn increase_token_version(pool: &PgPool, user_id: i32) -> Result<bool,
 // New password and a new token version, so all old tokens stop working
 pub async fn update_password(
     pool: &PgPool,
-    user_id: i32,
+    user_id: Uuid,
     password_hash: &str,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(

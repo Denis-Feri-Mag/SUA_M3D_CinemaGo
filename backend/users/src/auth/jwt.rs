@@ -49,10 +49,11 @@ pub fn read_token(token: &str, jwt_secret: &str) -> Option<Claims> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     fn test_user() -> UserRow {
         UserRow {
-            id: 7,
+            id: Uuid::from_u128(7),
             name: "Test User".to_string(),
             email: "test@example.com".to_string(),
             password_hash: "hash".to_string(),
@@ -66,7 +67,7 @@ mod tests {
     fn created_token_can_be_read() {
         let token = create_token(&test_user(), "test-secret", 15);
         let claims = read_token(&token, "test-secret").expect("token should be valid");
-        assert_eq!(claims.sub, "7");
+        assert_eq!(claims.sub, Uuid::from_u128(7).to_string());
         assert_eq!(claims.role, "admin");
         assert_eq!(claims.token_version, 3);
         assert_eq!(claims.exp - claims.iat, 15 * 60);
@@ -83,7 +84,7 @@ mod tests {
         // Expired 10 minutes ago, more than the 60 second leeway
         let issued_at = chrono::Utc::now() - chrono::Duration::minutes(30);
         let claims = Claims {
-            sub: "7".to_string(),
+            sub: Uuid::from_u128(7).to_string(),
             name: "Test User".to_string(),
             role: "user".to_string(),
             token_version: 0,

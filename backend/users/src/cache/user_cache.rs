@@ -3,14 +3,15 @@ use redis::AsyncCommands;
 use crate::db::user_repository;
 use crate::models::user::CachedUser;
 use crate::state::AppState;
+use uuid::Uuid;
 
 // One key per user, like "users:user:5"
-fn user_key(user_id: i32) -> String {
+fn user_key(user_id: Uuid) -> String {
     format!("users:user:{user_id}")
 }
 
 // Looks in the cache first, then in the database (and saves the result in the cache)
-pub async fn find_user(state: &AppState, user_id: i32) -> Result<Option<CachedUser>, sqlx::Error> {
+pub async fn find_user(state: &AppState, user_id: Uuid) -> Result<Option<CachedUser>, sqlx::Error> {
     if let Some(cached_user) = read_from_cache(state, user_id).await {
         return Ok(Some(cached_user));
     }
@@ -24,7 +25,7 @@ pub async fn find_user(state: &AppState, user_id: i32) -> Result<Option<CachedUs
 }
 
 // Call this after a user is changed or deleted, so the next read comes from the database
-pub async fn remove_user(state: &AppState, user_id: i32) {
+pub async fn remove_user(state: &AppState, user_id: Uuid) {
     let Some(mut connection) = state.cache.clone() else {
         return;
     };
@@ -34,7 +35,7 @@ pub async fn remove_user(state: &AppState, user_id: i32) {
     }
 }
 
-async fn read_from_cache(state: &AppState, user_id: i32) -> Option<CachedUser> {
+async fn read_from_cache(state: &AppState, user_id: Uuid) -> Option<CachedUser> {
     let mut connection = state.cache.clone()?;
     let result: redis::RedisResult<Option<String>> = connection.get(user_key(user_id)).await;
     match result {

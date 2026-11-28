@@ -12,6 +12,7 @@ use crate::models::requests::{PageQuery, UpdateRoleRequest, UpdateUserRequest};
 use crate::models::responses::{ErrorResponse, UserPage, UserResponse};
 use crate::services::user_service;
 use crate::state::AppState;
+use uuid::Uuid;
 
 #[utoipa::path(
     get,
@@ -55,10 +56,10 @@ pub async fn get_users(
 **Who can call it:** inside docker every service can call it without a token (`http://users:8080/users/{id}`), for example to check that a user exists. \
 Through the gateway (`/api/users/{id}`) any logged in user can call it with a bearer token.",
     security(("bearerAuth" = [])),
-    params(("id" = i32, Path, description = "User id", example = 7)),
+    params(("id" = Uuid, Path, description = "User id (UUID)", example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")),
     responses(
         (status = 200, description = "The user.", body = UserResponse, example = json!({ "id": 7, "name": "Test User", "email": "user@example.com", "role": "user", "createdAt": "2026-11-20T10:15:00Z" })),
-        (status = 400, description = "The id in the path is not a whole number.", body = ErrorResponse, example = json!({ "error": "Invalid URL: Cannot parse `abc` to a `i32`" })),
+        (status = 400, description = "The id in the path is not a valid UUID.", body = ErrorResponse, example = json!({ "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3" })),
         (status = 401, description = "Only through the gateway: the bearer token is missing or invalid.", body = ErrorResponse, example = json!({ "error": "missing or invalid token" })),
         (status = 404, description = "No user with this id.", body = ErrorResponse, example = json!({ "error": "user not found" })),
         (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
@@ -66,7 +67,7 @@ Through the gateway (`/api/users/{id}`) any logged in user can call it with a be
 )]
 pub async fn get_user(
     State(state): State<AppState>,
-    Path(user_id): Path<i32>,
+    Path(user_id): Path<Uuid>,
 ) -> Result<Json<UserResponse>, ApiError> {
     let user = user_service::get_user(&state, user_id).await?;
     Ok(Json(user))
@@ -81,7 +82,7 @@ pub async fn get_user(
 **Who can call it:** the user themselves, or an admin for any user. Send `Authorization: Bearer <token>` from login.\n\n\
 **Rules:** name 1 to 100 characters (not only spaces), a valid email that no other account uses. The email is saved in lowercase.",
     security(("bearerAuth" = [])),
-    params(("id" = i32, Path, description = "User id", example = 7)),
+    params(("id" = Uuid, Path, description = "User id (UUID)", example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")),
     request_body(content = UpdateUserRequest, description = "New name and email.", example = json!({ "name": "Test User", "email": "user@example.com" })),
     responses(
         (status = 200, description = "User changed.", body = UserResponse, example = json!({ "id": 7, "name": "Test User", "email": "user@example.com", "role": "user", "createdAt": "2026-11-20T10:15:00Z" })),
@@ -89,7 +90,7 @@ pub async fn get_user(
             ("Bad email" = (summary = "Email is not valid", value = json!({ "error": "email: must be a valid email" }))),
             ("Bad name" = (summary = "Name is empty, only spaces or too long", value = json!({ "error": "name: must have 1 to 100 characters" }))),
             ("Bad JSON" = (summary = "The body is not valid JSON", value = json!({ "error": "Failed to parse the request body as JSON: key must be a string at line 1 column 2" }))),
-            ("Bad id" = (summary = "The id in the path is not a whole number", value = json!({ "error": "Invalid URL: Cannot parse `abc` to a `i32`" })))
+            ("Bad id" = (summary = "The id in the path is not a valid UUID", value = json!({ "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3" })))
         )),
         (status = 401, description = "The bearer token is missing, expired, invalid, or was logged out (logout, password change and deleting the user make old tokens stop working).", body = ErrorResponse, example = json!({ "error": "missing or invalid token" })),
         (status = 403, description = "The id is not your own and you are not an admin.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
@@ -103,7 +104,7 @@ pub async fn get_user(
 pub async fn update_user(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Path(user_id): Path<i32>,
+    Path(user_id): Path<Uuid>,
     Json(request): Json<UpdateUserRequest>,
 ) -> Result<Json<UserResponse>, ApiError> {
     let logged_in_user = current_user::get_logged_in_user(&headers, &state).await?;
@@ -120,13 +121,13 @@ pub async fn update_user(
 **Who can call it:** admins only. Send `Authorization: Bearer <token>` from login.\n\n\
 **Rules:** the role must be `user` or `admin`. The last admin cannot be made a normal user, there is always at least one admin.",
     security(("bearerAuth" = [])),
-    params(("id" = i32, Path, description = "User id", example = 7)),
+    params(("id" = Uuid, Path, description = "User id (UUID)", example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")),
     request_body(content = UpdateRoleRequest, description = "The new role.", example = json!({ "role": "admin" })),
     responses(
         (status = 200, description = "Role changed.", body = UserResponse, example = json!({ "id": 7, "name": "Test User", "email": "user@example.com", "role": "admin", "createdAt": "2026-11-20T10:15:00Z" })),
         (status = 400, description = "Unknown role or bad id.", body = ErrorResponse, examples(
             ("Bad role" = (summary = "Role is not user or admin", value = json!({ "error": "role must be user or admin" }))),
-            ("Bad id" = (summary = "The id in the path is not a whole number", value = json!({ "error": "Invalid URL: Cannot parse `abc` to a `i32`" })))
+            ("Bad id" = (summary = "The id in the path is not a valid UUID", value = json!({ "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3" })))
         )),
         (status = 401, description = "The bearer token is missing, expired, invalid, or was logged out (logout, password change and deleting the user make old tokens stop working).", body = ErrorResponse, example = json!({ "error": "missing or invalid token" })),
         (status = 403, description = "You are logged in but not an admin.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
@@ -140,7 +141,7 @@ pub async fn update_user(
 pub async fn update_role(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Path(user_id): Path<i32>,
+    Path(user_id): Path<Uuid>,
     Json(request): Json<UpdateRoleRequest>,
 ) -> Result<Json<UserResponse>, ApiError> {
     let logged_in_user = current_user::get_logged_in_user(&headers, &state).await?;
@@ -157,10 +158,10 @@ pub async fn update_role(
 **Who can call it:** the user themselves, or an admin for any user. Send `Authorization: Bearer <token>` from login.\n\n\
 The last admin cannot be deleted.",
     security(("bearerAuth" = [])),
-    params(("id" = i32, Path, description = "User id", example = 7)),
+    params(("id" = Uuid, Path, description = "User id (UUID)", example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")),
     responses(
         (status = 204, description = "User deleted. No body."),
-        (status = 400, description = "The id in the path is not a whole number.", body = ErrorResponse, example = json!({ "error": "Invalid URL: Cannot parse `abc` to a `i32`" })),
+        (status = 400, description = "The id in the path is not a valid UUID.", body = ErrorResponse, example = json!({ "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3" })),
         (status = 401, description = "The bearer token is missing, expired, invalid, or was logged out (logout, password change and deleting the user make old tokens stop working).", body = ErrorResponse, example = json!({ "error": "missing or invalid token" })),
         (status = 403, description = "The id is not your own and you are not an admin.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
         (status = 404, description = "No user with this id.", body = ErrorResponse, example = json!({ "error": "user not found" })),
@@ -171,7 +172,7 @@ The last admin cannot be deleted.",
 pub async fn delete_user(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Path(user_id): Path<i32>,
+    Path(user_id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let logged_in_user = current_user::get_logged_in_user(&headers, &state).await?;
     user_service::delete_user(&state, &logged_in_user, user_id).await?;

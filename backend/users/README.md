@@ -23,7 +23,7 @@ Copy-Item .env.example .env
 cargo run
 ```
 
-The tables are created on startup.
+The tables are created on startup if they are missing. The user id is a UUID made by the database (`gen_random_uuid()`). A database made with the old integer ids has to be deleted with `.\dev.ps1 reset`.
 
 ## Code layout
 
@@ -93,7 +93,8 @@ Every request is logged with method, path, status and time.
 Passwords are hashed with argon2 and are never returned.
 All errors are JSON like `{ "error": "user not found" }`, also for bad JSON bodies (400, 415, 422), bad path values (400) and unknown paths (404).
 
-`GET /users` returns `{ items, page, pageSize, total }`, pageSize is 1 to 100.
+`GET /users` returns `{ items, page, pageSize, total }` (oldest user first), pageSize is 1 to 100.
+User ids are UUIDs like `3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e`, also in the token (`sub`) and in `X-User-Id`. A path id that is not a UUID returns 400.
 
 ## Rate limit
 

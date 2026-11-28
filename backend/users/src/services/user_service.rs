@@ -12,6 +12,7 @@ use crate::models::requests::{PageQuery, UpdateRoleRequest, UpdateUserRequest};
 use crate::models::responses::{UserPage, UserResponse};
 use crate::models::user::{CachedUser, ROLE_ADMIN, ROLE_USER};
 use crate::state::AppState;
+use uuid::Uuid;
 
 const DEFAULT_PAGE_SIZE: i64 = 20;
 const MAX_PAGE_SIZE: i64 = 100;
@@ -50,7 +51,7 @@ pub async fn list_users(
 }
 
 // No token needed, other services use this to check a user exists
-pub async fn get_user(state: &AppState, user_id: i32) -> Result<UserResponse, ApiError> {
+pub async fn get_user(state: &AppState, user_id: Uuid) -> Result<UserResponse, ApiError> {
     let user = user_cache::find_user(state, user_id)
         .await?
         .ok_or(ApiError::not_found())?;
@@ -60,7 +61,7 @@ pub async fn get_user(state: &AppState, user_id: i32) -> Result<UserResponse, Ap
 pub async fn update_user(
     state: &AppState,
     logged_in_user: &CachedUser,
-    user_id: i32,
+    user_id: Uuid,
     request: UpdateUserRequest,
 ) -> Result<UserResponse, ApiError> {
     check_self_or_admin(logged_in_user, user_id)?;
@@ -78,7 +79,7 @@ pub async fn update_me(
 pub async fn update_role(
     state: &AppState,
     logged_in_user: &CachedUser,
-    user_id: i32,
+    user_id: Uuid,
     request: UpdateRoleRequest,
 ) -> Result<UserResponse, ApiError> {
     check_admin(logged_in_user)?;
@@ -103,7 +104,7 @@ pub async fn update_role(
 pub async fn delete_user(
     state: &AppState,
     logged_in_user: &CachedUser,
-    user_id: i32,
+    user_id: Uuid,
 ) -> Result<(), ApiError> {
     check_self_or_admin(logged_in_user, user_id)?;
     check_not_last_admin(state, user_id).await?;
@@ -135,7 +136,7 @@ pub async fn seed_admin(pool: &PgPool, admin_email: &str, admin_password: &str) 
 }
 
 // A user can change their own account, an admin can change any account
-pub fn check_self_or_admin(logged_in_user: &CachedUser, user_id: i32) -> Result<(), ApiError> {
+pub fn check_self_or_admin(logged_in_user: &CachedUser, user_id: Uuid) -> Result<(), ApiError> {
     if logged_in_user.id == user_id || logged_in_user.role == ROLE_ADMIN {
         Ok(())
     } else {
@@ -162,7 +163,7 @@ pub fn clean_name_and_email(name: &str, email: &str) -> Result<(String, String),
 
 async fn save_name_and_email(
     state: &AppState,
-    user_id: i32,
+    user_id: Uuid,
     request: UpdateUserRequest,
 ) -> Result<UserResponse, ApiError> {
     request.validate()?;
@@ -176,7 +177,7 @@ async fn save_name_and_email(
 }
 
 // The app always needs one admin, so the last one cannot be deleted or made a normal user
-async fn check_not_last_admin(state: &AppState, user_id: i32) -> Result<(), ApiError> {
+async fn check_not_last_admin(state: &AppState, user_id: Uuid) -> Result<(), ApiError> {
     let user = match user_repository::get_user_by_id(&state.pool, user_id).await? {
         Some(user) => user,
         None => return Ok(()),
@@ -194,7 +195,7 @@ async fn check_not_last_admin(state: &AppState, user_id: i32) -> Result<(), ApiE
 mod tests {
     use super::*;
 
-    fn user_with_role(id: i32, role: &str) -> CachedUser {
+    fn user_with_role(id: Uuid, role: &str) -> CachedUser {
         CachedUser {
             id,
             name: "Test User".to_string(),
@@ -207,15 +208,20 @@ mod tests {
 
     #[test]
     fn self_and_admin_can_change_an_account() {
-        assert!(check_self_or_admin(&user_with_role(7, ROLE_USER), 7).is_ok());
-        assert!(check_self_or_admin(&user_with_role(1, ROLE_ADMIN), 7).is_ok());
-        assert!(check_self_or_admin(&user_with_role(8, ROLE_USER), 7).is_err());
+        let owner_id = Uuid::from_u128(7);
+        assert!(check_self_or_admin(&user_with_role(owner_id, ROLE_USER), owner_id).is_ok());
+        assert!(
+            check_self_or_admin(&user_with_role(Uuid::from_u128(1), ROLE_ADMIN), owner_id).is_ok()
+        );
+        assert!(
+            check_self_or_admin(&user_with_role(Uuid::from_u128(8), ROLE_USER), owner_id).is_err()
+        );
     }
 
     #[test]
     fn only_admin_passes_the_admin_check() {
-        assert!(check_admin(&user_with_role(1, ROLE_ADMIN)).is_ok());
-        assert!(check_admin(&user_with_role(7, ROLE_USER)).is_err());
+        assert!(check_admin(&user_with_role(Uuid::from_u128(1), ROLE_ADMIN)).is_ok());
+        assert!(check_admin(&user_with_role(Uuid::from_u128(8), ROLE_USER)).is_err());
     }
 
     #[test]
