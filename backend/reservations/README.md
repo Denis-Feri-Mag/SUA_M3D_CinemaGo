@@ -70,6 +70,7 @@ Two people booking the same seat at the same time get 409 `{ "error": "seat alre
 | GET    | /reservations/{id}                           | owner or admin | One reservation with its seats                |
 | GET    | /reservations/screenings/{screeningId}/seats | no             | Seats that are already taken                  |
 | POST   | /reservations                                | any user       | Book seats, starts as `pending` (201)         |
+| POST   | /reservations/{id}/pay                       | owner or admin | Set a pending reservation to `paid`           |
 | PUT    | /reservations/{id}                           | owner or admin | Change the seats of a pending reservation     |
 | DELETE | /reservations/{id}                           | owner or admin | Cancel, the seats are free again (204)        |
 | DELETE | /reservations/{id}/seats/{seatId}            | owner or admin | Remove one seat from a pending reservation    |

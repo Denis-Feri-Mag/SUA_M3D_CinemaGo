@@ -4,8 +4,9 @@ use sqlx::FromRow;
 use crate::models::responses::{ReservationResponse, SeatResponse};
 use uuid::Uuid;
 
-// Values of reservations.status ("paid" comes with the payments service)
+// Values of reservations.status
 pub const STATUS_PENDING: &str = "pending";
+pub const STATUS_PAID: &str = "paid";
 pub const STATUS_CANCELLED: &str = "cancelled";
 
 // One row in the reservations table

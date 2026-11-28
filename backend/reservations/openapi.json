@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CinemaGo reservations service",
-    "description": "Reservations service of CinemaGo. Users book seats for a screening, change or remove seats while the reservation is pending, and cancel it.\n\n## How to call it\n\n- **Through the Traefik gateway** (server `http://localhost:8080/api`, for example `http://localhost:8080/api/reservations`): log in with `POST /api/users/login`, then send `Authorization: Bearer <token>` (use the Authorize button). Traefik checks the token with the users service and passes `X-User-Id` and `X-User-Role` on to this service. Headers with those names sent by the client are replaced by Traefik.\n- **Directly** (server `http://localhost:8084`): there is no token check, set `X-User-Id` and `X-User-Role` yourself.\n\nWithout a logged in user the service answers 401. Users can only see and change their own reservations (403 otherwise), admins can see and change all of them.\n\nPublic without a token: `GET /health`, `GET /reservations/screenings/{screeningId}/seats`, `/docs` and `/openapi.json`.\n\n## Reservation status\n\n`pending` after booking, `paid` after payment (payments service, later), `cancelled` after cancel. Seats can only be changed while the reservation is `pending`.\n\n## Seats\n\nA seat is a row and a seat number, both 1 to 50. One reservation has 1 to 10 seats. A seat can only be taken once per screening, cancelled reservations and removed seats free their seats again.\n\n## Errors\n\nEvery error from this service is JSON like `{\"error\": \"reservation not found\"}`. This includes bad JSON bodies (400, 415, 422), bad path or query values (400) and unknown paths (404). When the service is down, the gateway itself answers 502 or 503 without a JSON body.",
+    "description": "Reservations service of CinemaGo. Users book seats for a screening, change or remove seats while the reservation is pending, mark it paid, and cancel it.\n\n## How to call it\n\n- **Through the Traefik gateway** (server `http://localhost:8080/api`, for example `http://localhost:8080/api/reservations`): log in with `POST /api/users/login`, then send `Authorization: Bearer <token>` (use the Authorize button). Traefik checks the token with the users service and passes `X-User-Id` and `X-User-Role` on to this service. Headers with those names sent by the client are replaced by Traefik.\n- **Directly** (server `http://localhost:8084`): there is no token check, set `X-User-Id` and `X-User-Role` yourself.\n\nWithout a logged in user the service answers 401. Users can only see and change their own reservations (403 otherwise), admins can see and change all of them.\n\nPublic without a token: `GET /health`, `GET /reservations/screenings/{screeningId}/seats`, `/docs` and `/openapi.json`.\n\n## Reservation status\n\n`pending` after booking, `paid` after payment (payments service, later), `cancelled` after cancel. Seats can only be changed while the reservation is `pending`.\n\n## Seats\n\nA seat is a row and a seat number, both 1 to 50. One reservation has 1 to 10 seats. A seat can only be taken once per screening, cancelled reservations and removed seats free their seats again.\n\n## Errors\n\nEvery error from this service is JSON like `{\"error\": \"reservation not found\"}`. This includes bad JSON bodies (400, 415, 422), bad path or query values (400) and unknown paths (404). When the service is down, the gateway itself answers 502 or 503 without a JSON body.",
     "version": "1.0.0"
   },
   "servers": [
@@ -964,6 +964,171 @@
                 },
                 "example": {
                   "error": "reservation is already cancelled"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected database error. The details are only in the service log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "database error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/reservations/{id}/pay": {
+      "post": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Pay a reservation",
+        "description": "Sets the status of a reservation to `paid` and returns it.\n\n**Who can call it:** the user who made the reservation, or an admin.\n\nOnly a `pending` reservation can be paid, a paid or cancelled one returns 409. The payments service will be called here later.",
+        "operationId": "pay_reservation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Reservation id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 12
+          },
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            },
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
+          },
+          {
+            "name": "X-User-Role",
+            "in": "header",
+            "description": "Role of the logged in user, `user` or `admin`. Set by Traefik like X-User-Id.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "example": "user"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paid, returns the reservation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationResponse"
+                },
+                "example": {
+                  "createdAt": "2026-12-01T18:30:00Z",
+                  "id": 12,
+                  "screeningId": 3,
+                  "seats": [
+                    {
+                      "id": 31,
+                      "number": 12,
+                      "row": 5
+                    },
+                    {
+                      "id": 32,
+                      "number": 13,
+                      "row": 5
+                    }
+                  ],
+                  "status": "paid",
+                  "updatedAt": "2026-12-01T18:40:00Z",
+                  "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The id in the path is not a whole number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Invalid URL: Cannot parse `abc` to a `i32`"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No logged in user: the X-User-Id or X-User-Role header is missing or invalid. Through the gateway this means the bearer token is missing, expired or invalid (that 401 comes from the users service).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "missing or invalid user"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The reservation belongs to another user and you are not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "not allowed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No reservation with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "reservation not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The reservation is not pending anymore.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "only pending reservations can be paid"
                 }
               }
             }

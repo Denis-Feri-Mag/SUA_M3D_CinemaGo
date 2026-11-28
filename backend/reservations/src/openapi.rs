@@ -3,7 +3,7 @@ use utoipa::{Modify, OpenApi};
 
 use crate::controllers::{health_controller, reservation_controller};
 
-const API_DESCRIPTION: &str = "Reservations service of CinemaGo. Users book seats for a screening, change or remove seats while the reservation is pending, and cancel it.
+const API_DESCRIPTION: &str = "Reservations service of CinemaGo. Users book seats for a screening, change or remove seats while the reservation is pending, mark it paid, and cancel it.
 
 ## How to call it
 
@@ -48,6 +48,7 @@ Every error from this service is JSON like `{\"error\": \"reservation not found\
         reservation_controller::get_taken_seats,
         reservation_controller::create_reservation,
         reservation_controller::update_reservation,
+        reservation_controller::pay_reservation,
         reservation_controller::cancel_reservation,
         reservation_controller::delete_seat
     ),

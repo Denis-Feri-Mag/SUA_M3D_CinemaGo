@@ -207,6 +207,40 @@ pub async fn update_reservation(
 }
 
 #[utoipa::path(
+    post,
+    path = "/reservations/{id}/pay",
+    tag = "reservations",
+    summary = "Pay a reservation",
+    description = "Sets the status of a reservation to `paid` and returns it.\n\n\
+**Who can call it:** the user who made the reservation, or an admin.\n\n\
+Only a `pending` reservation can be paid, a paid or cancelled one returns 409. The payments service will be called here later.",
+    security(("bearerAuth" = [])),
+    params(("id" = i32, Path, description = "Reservation id", example = 12), UserHeaders),
+    responses(
+        (status = 200, description = "Paid, returns the reservation.", body = ReservationResponse, example = json!({
+            "id": 12, "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e", "screeningId": 3, "status": "paid",
+            "seats": [{ "id": 31, "row": 5, "number": 12 }, { "id": 32, "row": 5, "number": 13 }],
+            "createdAt": "2026-12-01T18:30:00Z", "updatedAt": "2026-12-01T18:40:00Z"
+        })),
+        (status = 400, description = "The id in the path is not a whole number.", body = ErrorResponse, example = json!({ "error": "Invalid URL: Cannot parse `abc` to a `i32`" })),
+        (status = 401, description = "No logged in user: the X-User-Id or X-User-Role header is missing or invalid. Through the gateway this means the bearer token is missing, expired or invalid (that 401 comes from the users service).", body = ErrorResponse, example = json!({ "error": "missing or invalid user" })),
+        (status = 403, description = "The reservation belongs to another user and you are not an admin.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
+        (status = 404, description = "No reservation with this id.", body = ErrorResponse, example = json!({ "error": "reservation not found" })),
+        (status = 409, description = "The reservation is not pending anymore.", body = ErrorResponse, example = json!({ "error": "only pending reservations can be paid" })),
+        (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
+    )
+)]
+pub async fn pay_reservation(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+    Path(reservation_id): Path<i32>,
+) -> Result<Json<ReservationResponse>, ApiError> {
+    let reservation =
+        reservation_service::pay_reservation(&state, &current_user, reservation_id).await?;
+    Ok(Json(reservation))
+}
+
+#[utoipa::path(
     delete,
     path = "/reservations/{id}",
     tag = "reservations",

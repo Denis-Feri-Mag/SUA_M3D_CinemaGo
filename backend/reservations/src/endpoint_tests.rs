@@ -398,3 +398,92 @@ async fn removing_both_seats_at_once_keeps_one_with_database() {
         assert_eq!(reservation["seats"].as_array().unwrap().len(), 1);
     }
 }
+
+#[tokio::test]
+async fn pay_without_user_returns_401() {
+    let request = Request::builder()
+        .method("POST")
+        .uri("/reservations/1/pay")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = send(app_without_database(), request).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "missing or invalid user");
+}
+
+#[tokio::test]
+async fn pay_with_bad_id_returns_400() {
+    let request = user_request(
+        "POST",
+        "/reservations/abc/pay",
+        test_user_id(5),
+        "user",
+        None,
+    );
+    let (status, body) = send(app_without_database(), request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].is_string());
+}
+
+#[tokio::test]
+#[ignore]
+async fn pay_reservation_with_database() {
+    let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
+    let state = test_state(&database_url);
+    create_tables_once(&state).await;
+    let app = create_router(state);
+
+    let screening_id = (chrono::Utc::now().timestamp_micros() % 1_000_000_000) as i32 + 2000;
+    let owner_id = test_user_id(61);
+    let other_user_id = test_user_id(62);
+
+    let create = user_request(
+        "POST",
+        "/reservations",
+        owner_id,
+        "user",
+        Some(json!({ "screeningId": screening_id, "seats": [{ "row": 2, "number": 1 }] })),
+    );
+    let (status, reservation) = send(app.clone(), create).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let reservation_id = reservation["id"].as_i64().unwrap();
+
+    let other_pay = user_request(
+        "POST",
+        &format!("/reservations/{reservation_id}/pay"),
+        other_user_id,
+        "user",
+        None,
+    );
+    let (status, body) = send(app.clone(), other_pay).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "not allowed");
+
+    let pay = user_request(
+        "POST",
+        &format!("/reservations/{reservation_id}/pay"),
+        owner_id,
+        "user",
+        None,
+    );
+    let (status, paid) = send(app.clone(), pay).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(paid["status"], "paid");
+    assert_eq!(paid["id"], reservation_id);
+
+    let pay_again = user_request(
+        "POST",
+        &format!("/reservations/{reservation_id}/pay"),
+        owner_id,
+        "user",
+        None,
+    );
+    let (status, body) = send(app.clone(), pay_again).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "only pending reservations can be paid");
+
+    let missing = user_request("POST", "/reservations/0/pay", owner_id, "user", None);
+    let (status, body) = send(app.clone(), missing).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"], "reservation not found");
+}
