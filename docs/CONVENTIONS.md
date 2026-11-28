@@ -6,6 +6,7 @@
 - Branch names: `feature/movies-crud`, `fix/seat-check`
 - Short lowercase commit messages, like `add movie endpoints`
 - At least 1 other person reviews the PR before merge
+- Each service has its own workflow in `.github/workflows/`. The PR checks for that service need to be green before merge
 
 Tickets and PRs use the same plain style:
 
