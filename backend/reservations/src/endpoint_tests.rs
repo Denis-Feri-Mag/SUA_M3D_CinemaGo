@@ -12,6 +12,7 @@ use tower::ServiceExt;
 
 use crate::routes::create_router;
 use crate::state::AppState;
+use uuid::Uuid;
 
 fn test_state(database_url: &str) -> AppState {
     AppState {
@@ -43,11 +44,15 @@ async fn send(app: axum::Router, request: Request<Body>) -> (StatusCode, Value) 
     (status, body)
 }
 
+fn test_user_id(number: u128) -> Uuid {
+    Uuid::from_u128(number)
+}
+
 // Request with the headers Traefik would set after the token check
 fn user_request(
     method: &str,
     uri: &str,
-    user_id: i32,
+    user_id: Uuid,
     role: &str,
     body: Option<Value>,
 ) -> Request<Body> {
@@ -137,7 +142,7 @@ async fn create_without_seats_returns_400() {
     let request = user_request(
         "POST",
         "/reservations",
-        5,
+        test_user_id(5),
         "user",
         Some(json!({ "screeningId": 1, "seats": [] })),
     );
@@ -151,7 +156,7 @@ async fn create_with_same_seat_twice_returns_400() {
     let request = user_request(
         "POST",
         "/reservations",
-        5,
+        test_user_id(5),
         "user",
         Some(
             json!({ "screeningId": 1, "seats": [{ "row": 2, "number": 3 }, { "row": 2, "number": 3 }] }),
@@ -167,7 +172,7 @@ async fn create_with_bad_screening_id_returns_400() {
     let request = user_request(
         "POST",
         "/reservations",
-        5,
+        test_user_id(5),
         "user",
         Some(json!({ "screeningId": 0, "seats": [{ "row": 1, "number": 1 }] })),
     );
@@ -178,21 +183,33 @@ async fn create_with_bad_screening_id_returns_400() {
 
 #[tokio::test]
 async fn list_with_bad_page_size_returns_400() {
-    let request = user_request("GET", "/reservations?pageSize=500", 5, "user", None);
+    let request = user_request(
+        "GET",
+        "/reservations?pageSize=500",
+        test_user_id(5),
+        "user",
+        None,
+    );
     let (status, _) = send(app_without_database(), request).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
 async fn list_other_users_reservations_returns_403() {
-    let request = user_request("GET", "/reservations?userId=6", 5, "user", None);
+    let request = user_request(
+        "GET",
+        "/reservations?userId=00000000-0000-0000-0000-000000000006",
+        test_user_id(5),
+        "user",
+        None,
+    );
     let (status, _) = send(app_without_database(), request).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
 async fn bad_reservation_id_returns_400() {
-    let request = user_request("GET", "/reservations/abc", 5, "user", None);
+    let request = user_request("GET", "/reservations/abc", test_user_id(5), "user", None);
     let (status, body) = send(app_without_database(), request).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(body["error"].is_string());
@@ -217,8 +234,8 @@ async fn reservation_flow_with_database() {
 
     // Random screening id so the test can run more than once
     let screening_id = (chrono::Utc::now().timestamp_micros() % 1_000_000_000) as i32 + 1000;
-    let owner_id = 41;
-    let other_user_id = 42;
+    let owner_id = test_user_id(41);
+    let other_user_id = test_user_id(42);
 
     let create = user_request(
         "POST",
@@ -292,7 +309,7 @@ async fn reservation_flow_with_database() {
     let cancel = user_request(
         "DELETE",
         &format!("/reservations/{reservation_id}"),
-        1,
+        test_user_id(1),
         "admin",
         None,
     );
@@ -336,7 +353,7 @@ async fn removing_both_seats_at_once_keeps_one_with_database() {
         let create = user_request(
             "POST",
             "/reservations",
-            51,
+            test_user_id(51),
             "user",
             Some(
                 json!({ "screeningId": first_screening_id + round, "seats": [{ "row": 1, "number": 1 }, { "row": 1, "number": 2 }] }),
@@ -351,14 +368,14 @@ async fn removing_both_seats_at_once_keeps_one_with_database() {
         let remove_first = user_request(
             "DELETE",
             &format!("/reservations/{reservation_id}/seats/{first_seat_id}"),
-            51,
+            test_user_id(51),
             "user",
             None,
         );
         let remove_second = user_request(
             "DELETE",
             &format!("/reservations/{reservation_id}/seats/{second_seat_id}"),
-            51,
+            test_user_id(51),
             "user",
             None,
         );
@@ -373,7 +390,7 @@ async fn removing_both_seats_at_once_keeps_one_with_database() {
         let get = user_request(
             "GET",
             &format!("/reservations/{reservation_id}"),
-            51,
+            test_user_id(51),
             "user",
             None,
         );

@@ -12,6 +12,7 @@ use crate::models::requests::{CreateReservationRequest, UpdateReservationRequest
 use crate::models::reservation::ReservationRow;
 use crate::models::responses::{ReservationPage, ReservationResponse, TakenSeatsResponse};
 use crate::state::AppState;
+use uuid::Uuid;
 
 const DEFAULT_PAGE_SIZE: i64 = 20;
 const MAX_PAGE_SIZE: i64 = 100;
@@ -21,7 +22,7 @@ pub async fn list_reservations(
     current_user: &CurrentUser,
     page: Option<i64>,
     page_size: Option<i64>,
-    requested_user_id: Option<i32>,
+    requested_user_id: Option<Uuid>,
 ) -> Result<ReservationPage, ApiError> {
     let page = page.unwrap_or(1);
     let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE);
@@ -195,8 +196,8 @@ fn check_owner_or_admin(
 // Admins can filter by any user, normal users only see their own reservations
 fn user_filter_for(
     current_user: &CurrentUser,
-    requested_user_id: Option<i32>,
-) -> Result<Option<i32>, ApiError> {
+    requested_user_id: Option<Uuid>,
+) -> Result<Option<Uuid>, ApiError> {
     if current_user.is_admin() {
         return Ok(requested_user_id);
     }
@@ -224,14 +225,14 @@ mod tests {
     use crate::models::requests::SeatRequest;
     use crate::models::reservation::STATUS_PENDING;
 
-    fn user(id: i32, role: &str) -> CurrentUser {
+    fn user(id: Uuid, role: &str) -> CurrentUser {
         CurrentUser {
             id,
             role: role.to_string(),
         }
     }
 
-    fn reservation_of(user_id: i32) -> ReservationRow {
+    fn reservation_of(user_id: Uuid) -> ReservationRow {
         ReservationRow {
             id: 1,
             user_id,
@@ -258,26 +259,36 @@ mod tests {
 
     #[test]
     fn owner_and_admin_can_access_others_cannot() {
-        let reservation = reservation_of(7);
-        assert!(check_owner_or_admin(&user(7, "user"), &reservation).is_ok());
-        assert!(check_owner_or_admin(&user(1, "admin"), &reservation).is_ok());
-        let error = check_owner_or_admin(&user(8, "user"), &reservation).unwrap_err();
+        let owner_id = Uuid::from_u128(7);
+        let reservation = reservation_of(owner_id);
+        assert!(check_owner_or_admin(&user(owner_id, "user"), &reservation).is_ok());
+        assert!(check_owner_or_admin(&user(Uuid::from_u128(1), "admin"), &reservation).is_ok());
+        let error =
+            check_owner_or_admin(&user(Uuid::from_u128(8), "user"), &reservation).unwrap_err();
         assert_eq!(error.status, StatusCode::FORBIDDEN);
     }
 
     #[test]
     fn normal_user_only_sees_own_reservations() {
-        let normal_user = user(7, "user");
-        assert_eq!(user_filter_for(&normal_user, None).unwrap(), Some(7));
-        assert_eq!(user_filter_for(&normal_user, Some(7)).unwrap(), Some(7));
-        assert!(user_filter_for(&normal_user, Some(8)).is_err());
+        let user_id = Uuid::from_u128(7);
+        let normal_user = user(user_id, "user");
+        assert_eq!(user_filter_for(&normal_user, None).unwrap(), Some(user_id));
+        assert_eq!(
+            user_filter_for(&normal_user, Some(user_id)).unwrap(),
+            Some(user_id)
+        );
+        assert!(user_filter_for(&normal_user, Some(Uuid::from_u128(8))).is_err());
     }
 
     #[test]
     fn admin_can_filter_by_any_user() {
-        let admin = user(1, "admin");
+        let admin = user(Uuid::from_u128(1), "admin");
+        let other_id = Uuid::from_u128(8);
         assert_eq!(user_filter_for(&admin, None).unwrap(), None);
-        assert_eq!(user_filter_for(&admin, Some(8)).unwrap(), Some(8));
+        assert_eq!(
+            user_filter_for(&admin, Some(other_id)).unwrap(),
+            Some(other_id)
+        );
     }
 
     #[test]

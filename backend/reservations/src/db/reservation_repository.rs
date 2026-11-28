@@ -7,17 +7,18 @@ use sqlx::{PgConnection, PgExecutor, PgPool};
 use crate::models::requests::SeatRequest;
 use crate::models::reservation::{ReservationRow, SeatRow, STATUS_CANCELLED, STATUS_PENDING};
 use crate::models::responses::TakenSeat;
+use uuid::Uuid;
 
 // user_id None means all users (admin)
 pub async fn get_reservations_page(
     pool: &PgPool,
-    user_id: Option<i32>,
+    user_id: Option<Uuid>,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<ReservationRow>, sqlx::Error> {
     sqlx::query_as::<_, ReservationRow>(
         "SELECT * FROM reservations
-         WHERE ($1::INTEGER IS NULL OR user_id = $1)
+         WHERE ($1::UUID IS NULL OR user_id = $1)
          ORDER BY id LIMIT $2 OFFSET $3",
     )
     .bind(user_id)
@@ -27,9 +28,9 @@ pub async fn get_reservations_page(
     .await
 }
 
-pub async fn count_reservations(pool: &PgPool, user_id: Option<i32>) -> Result<i64, sqlx::Error> {
+pub async fn count_reservations(pool: &PgPool, user_id: Option<Uuid>) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM reservations WHERE ($1::INTEGER IS NULL OR user_id = $1)",
+        "SELECT COUNT(*) FROM reservations WHERE ($1::UUID IS NULL OR user_id = $1)",
     )
     .bind(user_id)
     .fetch_one(pool)
@@ -82,7 +83,7 @@ pub async fn get_taken_seats(
 
 pub async fn insert_reservation(
     connection: &mut PgConnection,
-    user_id: i32,
+    user_id: Uuid,
     screening_id: i32,
 ) -> Result<ReservationRow, sqlx::Error> {
     sqlx::query_as::<_, ReservationRow>(

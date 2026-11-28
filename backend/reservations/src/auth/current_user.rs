@@ -3,13 +3,14 @@ use axum::http::request::Parts;
 use axum::http::HeaderMap;
 
 use crate::errors::ApiError;
+use uuid::Uuid;
 
 pub const ADMIN_ROLE: &str = "admin";
 
 // Traefik checks the token with the users service and then sends
 // X-User-Id and X-User-Role to this service, so we only read the headers
 pub struct CurrentUser {
-    pub id: i32,
+    pub id: Uuid,
     pub role: String,
 }
 
@@ -23,7 +24,7 @@ pub fn from_headers(headers: &HeaderMap) -> Result<CurrentUser, ApiError> {
     let user_id = headers
         .get("X-User-Id")
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<i32>().ok())
+        .and_then(|value| value.parse::<Uuid>().ok())
         .ok_or(ApiError::unauthorized())?;
 
     let role = headers
@@ -60,15 +61,21 @@ mod tests {
 
     #[test]
     fn reads_user_from_headers() {
-        let user = from_headers(&headers("7", "user")).unwrap();
-        assert_eq!(user.id, 7);
+        let user_id = Uuid::from_u128(7);
+        let user = from_headers(&headers(&user_id.to_string(), "user")).unwrap();
+        assert_eq!(user.id, user_id);
         assert!(!user.is_admin());
-        assert!(from_headers(&headers("1", "admin")).unwrap().is_admin());
+        let admin_id = Uuid::from_u128(1).to_string();
+        assert!(from_headers(&headers(&admin_id, "admin"))
+            .unwrap()
+            .is_admin());
     }
 
     #[test]
     fn rejects_missing_or_bad_headers() {
         assert!(from_headers(&HeaderMap::new()).is_err());
         assert!(from_headers(&headers("abc", "user")).is_err());
+        // The old integer ids are not valid anymore
+        assert!(from_headers(&headers("7", "user")).is_err());
     }
 }
