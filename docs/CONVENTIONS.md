@@ -28,7 +28,7 @@ Tickets and PRs use the same plain style:
 - JSON everywhere. Names in camelCase in bodies, responses, query and path parameters (`pageSize`, `{screeningId}`), whatever the language
 - In the code and the database every language keeps its own style. Tables and columns are snake_case (`user_id`, `created_at`)
 - Rust: put `#[serde(rename_all = "camelCase")]` on every request, response and query struct. Other services: check that your framework also gives camelCase
-- Ids are integers (`"id": 7`)
+- Ids are integers (`"id": 7`), except user ids: they are UUID strings (`"id": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"`). Every `userId` field, `userId` query value and the `X-User-Id` header holds a user UUID. The users database creates it (`gen_random_uuid()`), other services store it as a `UUID` column without a foreign key
 - Times in ISO 8601 UTC, like `2026-11-20T18:30:00Z`
 - Fixed values are lowercase strings, like roles `user` and `admin` or status `pending`, `paid` and `cancelled`
 - Errors look like `{ "error": "movie not found" }` with the right status code, short lowercase message. Also for bad bodies, bad path or query values and unknown paths
@@ -62,6 +62,7 @@ pub struct ChangePasswordRequest {
 
 - Run `.\dev.ps1` (Windows) or `./dev.sh` (Mac/Linux) from the repo root for the menu: start all, start with some services local, stop, logs (Ctrl+C to quit), status, reset. It runs one option and exits
 - Quick commands without the menu: `up`, `down`, `logs [service]`, `reset`, `ps`
+- Tables are created on start only if they are missing, so after a changed table run `.\dev.ps1 reset` (or `./dev.sh reset`), it deletes all databases
 - After a start the `info` container prints the running services with their URLs and ports, then stops. The table is in `infra/info/print-info.sh`
 
 ## Running locally (dev only)
