@@ -1,0 +1,48 @@
+name: reservations
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/reservations/**"
+      - ".github/workflows/reservations.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/reservations/**"
+      - ".github/workflows/reservations.yml"
+
+defaults:
+  run:
+    working-directory: backend/reservations
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: m3d_reservations
+          POSTGRES_PASSWORD: changeme
+          POSTGRES_DB: m3d_reservations
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U m3d_reservations -d m3d_reservations"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DB_URL: postgres://m3d_reservations:changeme@localhost:5432/m3d_reservations
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend/reservations
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test -- --include-ignored
