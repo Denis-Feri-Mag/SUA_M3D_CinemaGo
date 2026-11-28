@@ -1,10 +1,11 @@
 use serde_json::json;
 
 use crate::state::AppState;
+use uuid::Uuid;
 
 // Asks the notifications service to send a welcome message.
 // If it is down we only log a warning, register still works.
-pub async fn send_welcome(state: &AppState, user_id: i32, name: &str) {
+pub async fn send_welcome(state: &AppState, user_id: Uuid, name: &str) {
     let url = format!("{}/notifications", state.notifications_url);
     let body = json!({
         "userId": user_id,

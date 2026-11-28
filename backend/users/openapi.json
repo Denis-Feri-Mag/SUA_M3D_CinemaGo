@@ -30,10 +30,10 @@
             "headers": {
               "X-User-Id": {
                 "schema": {
-                  "type": "integer",
-                  "format": "int32"
+                  "type": "string",
+                  "format": "uuid"
                 },
-                "description": "Id of the logged in user, for example 7"
+                "description": "Id of the logged in user (UUID), for example 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
               },
               "X-User-Role": {
                 "schema": {
@@ -952,13 +952,13 @@
           {
             "name": "id",
             "in": "path",
-            "description": "User id",
+            "description": "User id (UUID)",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int32"
+              "type": "string",
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           }
         ],
         "responses": {
@@ -980,14 +980,14 @@
             }
           },
           "400": {
-            "description": "The id in the path is not a whole number.",
+            "description": "The id in the path is not a valid UUID.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "example": {
-                  "error": "Invalid URL: Cannot parse `abc` to a `i32`"
+                  "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3"
                 }
               }
             }
@@ -1049,13 +1049,13 @@
           {
             "name": "id",
             "in": "path",
-            "description": "User id",
+            "description": "User id (UUID)",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int32"
+              "type": "string",
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           }
         ],
         "requestBody": {
@@ -1112,9 +1112,9 @@
                     }
                   },
                   "Bad id": {
-                    "summary": "The id in the path is not a whole number",
+                    "summary": "The id in the path is not a valid UUID",
                     "value": {
-                      "error": "Invalid URL: Cannot parse `abc` to a `i32`"
+                      "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3"
                     }
                   },
                   "Bad name": {
@@ -1236,13 +1236,13 @@
           {
             "name": "id",
             "in": "path",
-            "description": "User id",
+            "description": "User id (UUID)",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int32"
+              "type": "string",
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           }
         ],
         "responses": {
@@ -1250,14 +1250,14 @@
             "description": "User deleted. No body."
           },
           "400": {
-            "description": "The id in the path is not a whole number.",
+            "description": "The id in the path is not a valid UUID.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "example": {
-                  "error": "Invalid URL: Cannot parse `abc` to a `i32`"
+                  "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3"
                 }
               }
             }
@@ -1347,13 +1347,13 @@
           {
             "name": "id",
             "in": "path",
-            "description": "User id",
+            "description": "User id (UUID)",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int32"
+              "type": "string",
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           }
         ],
         "requestBody": {
@@ -1397,9 +1397,9 @@
                 },
                 "examples": {
                   "Bad id": {
-                    "summary": "The id in the path is not a whole number",
+                    "summary": "The id in the path is not a valid UUID",
                     "value": {
-                      "error": "Invalid URL: Cannot parse `abc` to a `i32`"
+                      "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3"
                     }
                   },
                   "Bad role": {
@@ -1523,13 +1523,13 @@
           {
             "name": "id",
             "in": "path",
-            "description": "User id",
+            "description": "User id (UUID)",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int32"
+              "type": "string",
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           }
         ],
         "responses": {
@@ -1537,14 +1537,14 @@
             "description": "Logged out. No body."
           },
           "400": {
-            "description": "The id in the path is not a whole number.",
+            "description": "The id in the path is not a valid UUID.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "example": {
-                  "error": "Invalid URL: Cannot parse `abc` to a `i32`"
+                  "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3"
                 }
               }
             }
@@ -1824,7 +1824,7 @@
             "items": {
               "$ref": "#/components/schemas/UserResponse"
             },
-            "description": "Users on this page, sorted by id."
+            "description": "Users on this page, oldest first."
           },
           "page": {
             "type": "integer",
@@ -1869,10 +1869,10 @@
             "example": "user@example.com"
           },
           "id": {
-            "type": "integer",
-            "format": "int32",
-            "description": "User id. Other services get it in the X-User-Id header.",
-            "example": 7
+            "type": "string",
+            "format": "uuid",
+            "description": "User id (UUID). Other services get it in the X-User-Id header.",
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           },
           "name": {
             "type": "string",

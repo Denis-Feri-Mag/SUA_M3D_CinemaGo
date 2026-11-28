@@ -16,6 +16,7 @@ use crate::models::responses::{LoginResponse, RefreshResponse, UserResponse};
 use crate::models::user::{CachedUser, ROLE_ADMIN, ROLE_USER};
 use crate::services::user_service;
 use crate::state::AppState;
+use uuid::Uuid;
 
 const REFRESH_TOKEN_DAYS: i64 = 7;
 
@@ -97,7 +98,7 @@ pub async fn refresh(
 pub async fn logout(
     state: &AppState,
     logged_in_user: &CachedUser,
-    user_id: i32,
+    user_id: Uuid,
 ) -> Result<(), ApiError> {
     user_service::check_self_or_admin(logged_in_user, user_id)?;
 
@@ -138,7 +139,7 @@ pub async fn change_password(
 // Checks the access token and returns its user (used for every protected request)
 pub async fn find_user_by_token(state: &AppState, token: &str) -> Result<CachedUser, ApiError> {
     let claims = jwt::read_token(token, &state.jwt_secret).ok_or(ApiError::unauthorized())?;
-    let user_id: i32 = claims.sub.parse().map_err(|_| ApiError::unauthorized())?;
+    let user_id: Uuid = claims.sub.parse().map_err(|_| ApiError::unauthorized())?;
 
     // Runs on every protected request, so the user comes from the cache when possible
     let user = user_cache::find_user(state, user_id)
@@ -153,7 +154,7 @@ pub async fn find_user_by_token(state: &AppState, token: &str) -> Result<CachedU
 }
 
 // Creates a refresh token valid for 7 days and saves only its hash
-async fn create_refresh_token(state: &AppState, user_id: i32) -> Result<String, ApiError> {
+async fn create_refresh_token(state: &AppState, user_id: Uuid) -> Result<String, ApiError> {
     let new_refresh_token = refresh_token::generate_refresh_token();
     let token_hash = refresh_token::hash_refresh_token(&new_refresh_token);
     let expires_at = chrono::Utc::now() + chrono::Duration::days(REFRESH_TOKEN_DAYS);
