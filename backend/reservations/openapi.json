@@ -53,16 +53,16 @@
           {
             "name": "X-User-Id",
             "in": "header",
-            "description": "Id of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
             "required": false,
             "schema": {
               "type": [
-                "integer",
+                "string",
                 "null"
               ],
-              "format": "int32"
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           },
           {
             "name": "X-User-Role",
@@ -105,13 +105,13 @@
           {
             "name": "userId",
             "in": "query",
-            "description": "Only reservations of this user. Admins can use any id, a normal user only their own id (other ids give 403).",
+            "description": "Only reservations of this user (UUID). Admins can use any id, a normal user only their own id (other ids give 403).",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int32"
+              "type": "string",
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           }
         ],
         "responses": {
@@ -126,13 +126,19 @@
             }
           },
           "400": {
-            "description": "`page` or `pageSize` is out of range or not a number.",
+            "description": "`page` or `pageSize` is out of range or not a number, or `userId` is not a valid UUID.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "examples": {
+                  "Bad userId": {
+                    "summary": "userId is not a UUID",
+                    "value": {
+                      "error": "Failed to deserialize query string: userId: UUID parsing failed: invalid length: found 3"
+                    }
+                  },
                   "Not a number": {
                     "summary": "page is not a number",
                     "value": {
@@ -206,16 +212,16 @@
           {
             "name": "X-User-Id",
             "in": "header",
-            "description": "Id of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
             "required": false,
             "schema": {
               "type": [
-                "integer",
+                "string",
                 "null"
               ],
-              "format": "int32"
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           },
           {
             "name": "X-User-Role",
@@ -268,7 +274,7 @@
                   ],
                   "status": "pending",
                   "updatedAt": "2026-12-01T18:30:00Z",
-                  "userId": 7
+                  "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
                 }
               }
             }
@@ -498,16 +504,16 @@
           {
             "name": "X-User-Id",
             "in": "header",
-            "description": "Id of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
             "required": false,
             "schema": {
               "type": [
-                "integer",
+                "string",
                 "null"
               ],
-              "format": "int32"
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           },
           {
             "name": "X-User-Role",
@@ -628,16 +634,16 @@
           {
             "name": "X-User-Id",
             "in": "header",
-            "description": "Id of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
             "required": false,
             "schema": {
               "type": [
-                "integer",
+                "string",
                 "null"
               ],
-              "format": "int32"
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           },
           {
             "name": "X-User-Role",
@@ -690,7 +696,7 @@
                   ],
                   "status": "pending",
                   "updatedAt": "2026-12-01T18:35:00Z",
-                  "userId": 7
+                  "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
                 }
               }
             }
@@ -868,16 +874,16 @@
           {
             "name": "X-User-Id",
             "in": "header",
-            "description": "Id of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
             "required": false,
             "schema": {
               "type": [
-                "integer",
+                "string",
                 "null"
               ],
-              "format": "int32"
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           },
           {
             "name": "X-User-Role",
@@ -1017,16 +1023,16 @@
           {
             "name": "X-User-Id",
             "in": "header",
-            "description": "Id of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
             "required": false,
             "schema": {
               "type": [
-                "integer",
+                "string",
                 "null"
               ],
-              "format": "int32"
+              "format": "uuid"
             },
-            "example": 7
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           },
           {
             "name": "X-User-Role",
@@ -1311,10 +1317,10 @@
             "example": "2026-12-01T18:35:00Z"
           },
           "userId": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Id of the user who made the reservation (from the users service).",
-            "example": 7
+            "type": "string",
+            "format": "uuid",
+            "description": "Id (UUID) of the user who made the reservation (from the users service).",
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
           }
         }
       },

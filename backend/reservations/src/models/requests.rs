@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
 use validator::{Validate, ValidationError};
 
 // The validate rules are checked in the handlers with request.validate(),
@@ -76,15 +77,15 @@ fn seat_error(message: &'static str) -> ValidationError {
 #[into_params(parameter_in = Header)]
 #[allow(dead_code)]
 pub struct UserHeaders {
-    /// Id of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.
-    #[param(rename = "X-User-Id", example = 7)]
-    pub user_id: Option<i32>,
+    /// Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.
+    #[param(rename = "X-User-Id", example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")]
+    pub user_id: Option<Uuid>,
     /// Role of the logged in user, `user` or `admin`. Set by Traefik like X-User-Id.
     #[param(rename = "X-User-Role", example = "user")]
     pub user_role: Option<String>,
 }
 
-// ?page=1&pageSize=20&userId=3 on GET /reservations
+// ?page=1&pageSize=20&userId=<uuid> on GET /reservations
 #[derive(Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
@@ -95,9 +96,9 @@ pub struct ReservationListQuery {
     /// Reservations per page, 1 to 100. Default 20.
     #[param(minimum = 1, maximum = 100, example = 20)]
     pub page_size: Option<i64>,
-    /// Only reservations of this user. Admins can use any id, a normal user only their own id (other ids give 403).
-    #[param(example = 7)]
-    pub user_id: Option<i32>,
+    /// Only reservations of this user (UUID). Admins can use any id, a normal user only their own id (other ids give 403).
+    #[param(example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")]
+    pub user_id: Option<Uuid>,
 }
 
 #[cfg(test)]

@@ -55,7 +55,7 @@ so two requests at the same time cannot both change it (for example remove the l
 
 ## Tables
 
-- `reservations`: id, user_id, screening_id, status (`pending`, `paid`, `cancelled`), created_at, updated_at
+- `reservations`: id, user_id (UUID from the users service), screening_id, status (`pending`, `paid`, `cancelled`), created_at, updated_at
 - `reservation_seats`: id, reservation_id, screening_id, seat_row, seat_number, cancelled_at
 
 A unique index on (screening_id, seat_row, seat_number) for seats that are not cancelled makes sure a seat can only be booked once.
@@ -79,7 +79,7 @@ Traefik checks the token with the users service and sends `X-User-Id` and `X-Use
 Without them the service returns 401, for a reservation of someone else 403. Admins can see and change all reservations.
 When calling the service directly on port 8084 you can set the two headers yourself.
 
-`GET /reservations` returns `{ items, page, pageSize, total }`, pageSize is 1 to 100. Admins see all reservations and can use `?userId=`.
+`GET /reservations` returns `{ items, page, pageSize, total }`, pageSize is 1 to 100. Admins see all reservations and can use `?userId=<user uuid>`.
 
 Example body for `POST /reservations`:
 

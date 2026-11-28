@@ -18,7 +18,7 @@ pub async fn create_tables(pool: &PgPool) {
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS reservations (
             id SERIAL PRIMARY KEY,
-            user_id INTEGER NOT NULL,
+            user_id UUID NOT NULL,
             screening_id INTEGER NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending',
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
