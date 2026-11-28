@@ -49,6 +49,7 @@ Every error from this service is JSON like `{\"error\": \"reservation not found\
         reservation_controller::create_reservation,
         reservation_controller::update_reservation,
         reservation_controller::pay_reservation,
+        reservation_controller::update_status,
         reservation_controller::cancel_reservation,
         reservation_controller::delete_seat
     ),

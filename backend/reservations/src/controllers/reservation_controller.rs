@@ -9,7 +9,8 @@ use crate::auth::current_user::CurrentUser;
 use crate::errors::ApiError;
 use crate::extractors::{Json, Path};
 use crate::models::requests::{
-    CreateReservationRequest, ReservationListQuery, UpdateReservationRequest, UserHeaders,
+    CreateReservationRequest, ReservationListQuery, UpdateReservationRequest, UpdateStatusRequest,
+    UserHeaders,
 };
 use crate::models::responses::{
     ErrorResponse, ReservationPage, ReservationResponse, TakenSeatsResponse,
@@ -237,6 +238,48 @@ pub async fn pay_reservation(
 ) -> Result<Json<ReservationResponse>, ApiError> {
     let reservation =
         reservation_service::pay_reservation(&state, &current_user, reservation_id).await?;
+    Ok(Json(reservation))
+}
+
+#[utoipa::path(
+    put,
+    path = "/reservations/{id}/status",
+    tag = "reservations",
+    summary = "Set the status of a reservation",
+    description = "Sets the status to `pending`, `paid` or `cancelled` and returns the reservation.\n\n\
+**Who can call it:** only an admin.\n\n\
+An unknown status returns 400. Setting the status to `cancelled` also frees the seats, like cancel.",
+    security(("bearerAuth" = [])),
+    params(("id" = i32, Path, description = "Reservation id", example = 12), UserHeaders),
+    request_body(content = UpdateStatusRequest, description = "The new status.", example = json!({ "status": "paid" })),
+    responses(
+        (status = 200, description = "Status changed, returns the reservation.", body = ReservationResponse, example = json!({
+            "id": 12, "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e", "screeningId": 3, "status": "paid",
+            "seats": [{ "id": 31, "row": 5, "number": 12 }, { "id": 32, "row": 5, "number": 13 }],
+            "createdAt": "2026-12-01T18:30:00Z", "updatedAt": "2026-12-01T18:40:00Z"
+        })),
+        (status = 400, description = "Bad id in the path, or status is not pending, paid or cancelled.", body = ErrorResponse, examples(
+            ("Bad status" = (summary = "Unknown status value", value = json!({ "error": "status must be pending, paid or cancelled" }))),
+            ("Bad id" = (summary = "The id in the path is not a number", value = json!({ "error": "Invalid URL: Cannot parse `abc` to a `i32`" }))),
+            ("Bad JSON" = (summary = "The body is not valid JSON", value = json!({ "error": "Failed to parse the request body as JSON: key must be a string at line 1 column 2" })))
+        )),
+        (status = 401, description = "No logged in user: the X-User-Id or X-User-Role header is missing or invalid. Through the gateway this means the bearer token is missing, expired or invalid (that 401 comes from the users service).", body = ErrorResponse, example = json!({ "error": "missing or invalid user" })),
+        (status = 403, description = "Only an admin can change the status this way.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
+        (status = 404, description = "No reservation with this id.", body = ErrorResponse, example = json!({ "error": "reservation not found" })),
+        (status = 415, description = "The body is not sent as JSON (missing `Content-Type: application/json`).", body = ErrorResponse, example = json!({ "error": "Expected request with `Content-Type: application/json`" })),
+        (status = 422, description = "The JSON is valid but a field is missing or has the wrong type.", body = ErrorResponse, example = json!({ "error": "Failed to deserialize the JSON body into the target type: missing field `status` at line 1 column 2" })),
+        (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
+    )
+)]
+pub async fn update_status(
+    State(state): State<AppState>,
+    current_user: CurrentUser,
+    Path(reservation_id): Path<i32>,
+    Json(request): Json<UpdateStatusRequest>,
+) -> Result<Json<ReservationResponse>, ApiError> {
+    let reservation =
+        reservation_service::update_status(&state, &current_user, reservation_id, request.status)
+            .await?;
     Ok(Json(reservation))
 }
 

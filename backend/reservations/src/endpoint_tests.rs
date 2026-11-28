@@ -487,3 +487,94 @@ async fn pay_reservation_with_database() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"], "reservation not found");
 }
+
+#[tokio::test]
+async fn update_status_as_user_returns_403() {
+    let request = user_request(
+        "PUT",
+        "/reservations/1/status",
+        test_user_id(5),
+        "user",
+        Some(json!({ "status": "paid" })),
+    );
+    let (status, body) = send(app_without_database(), request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "not allowed");
+}
+
+#[tokio::test]
+async fn update_status_with_unknown_value_returns_400() {
+    let request = user_request(
+        "PUT",
+        "/reservations/1/status",
+        test_user_id(1),
+        "admin",
+        Some(json!({ "status": "refunded" })),
+    );
+    let (status, body) = send(app_without_database(), request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "status must be pending, paid or cancelled");
+}
+
+#[tokio::test]
+#[ignore]
+async fn update_status_with_database() {
+    let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
+    let state = test_state(&database_url);
+    create_tables_once(&state).await;
+    let app = create_router(state);
+
+    let screening_id = (chrono::Utc::now().timestamp_micros() % 1_000_000_000) as i32 + 3000;
+    let owner_id = test_user_id(71);
+
+    let create = user_request(
+        "POST",
+        "/reservations",
+        owner_id,
+        "user",
+        Some(json!({ "screeningId": screening_id, "seats": [{ "row": 4, "number": 4 }] })),
+    );
+    let (status, reservation) = send(app.clone(), create).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let reservation_id = reservation["id"].as_i64().unwrap();
+
+    let as_paid = user_request(
+        "PUT",
+        &format!("/reservations/{reservation_id}/status"),
+        test_user_id(1),
+        "admin",
+        Some(json!({ "status": "paid" })),
+    );
+    let (status, updated) = send(app.clone(), as_paid).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["status"], "paid");
+
+    let missing = user_request(
+        "PUT",
+        "/reservations/0/status",
+        test_user_id(1),
+        "admin",
+        Some(json!({ "status": "pending" })),
+    );
+    let (status, body) = send(app.clone(), missing).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"], "reservation not found");
+
+    let cancel = user_request(
+        "PUT",
+        &format!("/reservations/{reservation_id}/status"),
+        test_user_id(1),
+        "admin",
+        Some(json!({ "status": "cancelled" })),
+    );
+    let (status, cancelled) = send(app.clone(), cancel).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cancelled["status"], "cancelled");
+
+    let taken = Request::get(format!("/reservations/screenings/{screening_id}/seats"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, taken_seats) = send(app, taken).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(taken_seats["seats"].as_array().unwrap().len(), 0);
+}

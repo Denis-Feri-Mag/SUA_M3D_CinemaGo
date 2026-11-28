@@ -9,7 +9,7 @@ use crate::clients::screenings;
 use crate::db::reservation_repository;
 use crate::errors::ApiError;
 use crate::models::requests::{CreateReservationRequest, UpdateReservationRequest};
-use crate::models::reservation::ReservationRow;
+use crate::models::reservation::{ReservationRow, STATUS_CANCELLED, STATUS_PAID, STATUS_PENDING};
 use crate::models::responses::{ReservationPage, ReservationResponse, TakenSeatsResponse};
 use crate::state::AppState;
 use uuid::Uuid;
@@ -138,6 +138,33 @@ pub async fn pay_reservation(
     let reservation = reservation_repository::mark_paid(&mut transaction, reservation_id)
         .await?
         .ok_or_else(|| ApiError::conflict("only pending reservations can be paid"))?;
+    transaction.commit().await?;
+    with_seats(state, &reservation).await
+}
+
+pub async fn update_status(
+    state: &AppState,
+    current_user: &CurrentUser,
+    reservation_id: i32,
+    status: String,
+) -> Result<ReservationResponse, ApiError> {
+    if !current_user.is_admin() {
+        return Err(ApiError::forbidden());
+    }
+    if status != STATUS_PENDING && status != STATUS_PAID && status != STATUS_CANCELLED {
+        return Err(ApiError::bad_request(
+            "status must be pending, paid or cancelled",
+        ));
+    }
+
+    let mut transaction = state.pool.begin().await?;
+    let reservation =
+        reservation_repository::update_status(&mut transaction, reservation_id, &status)
+            .await?
+            .ok_or(ApiError::not_found())?;
+    if status == STATUS_CANCELLED {
+        reservation_repository::free_seats(&mut transaction, reservation_id).await?;
+    }
     transaction.commit().await?;
     with_seats(state, &reservation).await
 }
