@@ -31,9 +31,10 @@ Cancelled and paid reservations are included, check `status`.",
     params(UserHeaders, ReservationListQuery),
     responses(
         (status = 200, description = "One page of reservations.", body = ReservationPage),
-        (status = 400, description = "`page` or `pageSize` is out of range or not a number.", body = ErrorResponse, examples(
+        (status = 400, description = "`page` or `pageSize` is out of range or not a number, or `userId` is not a valid UUID.", body = ErrorResponse, examples(
             ("Out of range" = (summary = "page below 1 or pageSize not 1 to 100", value = json!({ "error": "page must be at least 1 and pageSize 1 to 100" }))),
-            ("Not a number" = (summary = "page is not a number", value = json!({ "error": "Failed to deserialize query string: page: invalid digit found in string" })))
+            ("Not a number" = (summary = "page is not a number", value = json!({ "error": "Failed to deserialize query string: page: invalid digit found in string" }))),
+            ("Bad userId" = (summary = "userId is not a UUID", value = json!({ "error": "Failed to deserialize query string: userId: UUID parsing failed: invalid length: found 3" })))
         )),
         (status = 401, description = "No logged in user: the X-User-Id or X-User-Role header is missing or invalid. Through the gateway this means the bearer token is missing, expired or invalid (that 401 comes from the users service).", body = ErrorResponse, example = json!({ "error": "missing or invalid user" })),
         (status = 403, description = "A normal user asked for the reservations of another user with `userId`.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
@@ -125,7 +126,7 @@ pub async fn get_taken_seats(
     request_body(content = CreateReservationRequest, description = "Screening and the seats to book."),
     responses(
         (status = 201, description = "Reservation created with status pending.", body = ReservationResponse, example = json!({
-            "id": 12, "userId": 7, "screeningId": 3, "status": "pending",
+            "id": 12, "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e", "screeningId": 3, "status": "pending",
             "seats": [{ "id": 31, "row": 5, "number": 12 }, { "id": 32, "row": 5, "number": 13 }],
             "createdAt": "2026-12-01T18:30:00Z", "updatedAt": "2026-12-01T18:30:00Z"
         })),
@@ -171,7 +172,7 @@ pub async fn create_reservation(
     request_body(content = UpdateReservationRequest, description = "The new list of seats."),
     responses(
         (status = 200, description = "Seats changed, returns the reservation with the new seats.", body = ReservationResponse, example = json!({
-            "id": 12, "userId": 7, "screeningId": 3, "status": "pending",
+            "id": 12, "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e", "screeningId": 3, "status": "pending",
             "seats": [{ "id": 35, "row": 6, "number": 7 }, { "id": 36, "row": 6, "number": 8 }],
             "createdAt": "2026-12-01T18:30:00Z", "updatedAt": "2026-12-01T18:35:00Z"
         })),

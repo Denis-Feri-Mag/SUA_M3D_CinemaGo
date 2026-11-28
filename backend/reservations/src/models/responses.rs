@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 /// A booked seat.
 #[derive(Serialize, ToSchema)]
@@ -24,9 +25,9 @@ pub struct ReservationResponse {
     /// Reservation id.
     #[schema(example = 12)]
     pub id: i32,
-    /// Id of the user who made the reservation (from the users service).
-    #[schema(example = 7)]
-    pub user_id: i32,
+    /// Id (UUID) of the user who made the reservation (from the users service).
+    #[schema(example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")]
+    pub user_id: Uuid,
     /// Id of the screening (from the screenings service).
     #[schema(example = 3)]
     pub screening_id: i32,

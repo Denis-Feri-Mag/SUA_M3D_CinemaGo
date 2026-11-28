@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 
 use crate::models::responses::{ReservationResponse, SeatResponse};
+use uuid::Uuid;
 
 // Values of reservations.status ("paid" comes with the payments service)
 pub const STATUS_PENDING: &str = "pending";
@@ -11,7 +12,7 @@ pub const STATUS_CANCELLED: &str = "cancelled";
 #[derive(FromRow)]
 pub struct ReservationRow {
     pub id: i32,
-    pub user_id: i32,
+    pub user_id: Uuid,
     pub screening_id: i32,
     pub status: String,
     pub created_at: DateTime<Utc>,
