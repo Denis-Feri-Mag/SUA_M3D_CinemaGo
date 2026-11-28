@@ -1324,6 +1324,215 @@
           }
         ]
       }
+    },
+    "/reservations/{id}/status": {
+      "put": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Set the status of a reservation",
+        "description": "Sets the status to `pending`, `paid` or `cancelled` and returns the reservation.\n\n**Who can call it:** only an admin.\n\nAn unknown status returns 400. Setting the status to `cancelled` also frees the seats, like cancel.",
+        "operationId": "update_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Reservation id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 12
+          },
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "description": "Id (UUID) of the logged in user. Set by Traefik from the token, only send it yourself when calling the service directly.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            },
+            "example": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
+          },
+          {
+            "name": "X-User-Role",
+            "in": "header",
+            "description": "Role of the logged in user, `user` or `admin`. Set by Traefik like X-User-Id.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "example": "user"
+          }
+        ],
+        "requestBody": {
+          "description": "The new status.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStatusRequest"
+              },
+              "example": {
+                "status": "paid"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Status changed, returns the reservation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationResponse"
+                },
+                "example": {
+                  "createdAt": "2026-12-01T18:30:00Z",
+                  "id": 12,
+                  "screeningId": 3,
+                  "seats": [
+                    {
+                      "id": 31,
+                      "number": 12,
+                      "row": 5
+                    },
+                    {
+                      "id": 32,
+                      "number": 13,
+                      "row": 5
+                    }
+                  ],
+                  "status": "paid",
+                  "updatedAt": "2026-12-01T18:40:00Z",
+                  "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad id in the path, or status is not pending, paid or cancelled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "Bad JSON": {
+                    "summary": "The body is not valid JSON",
+                    "value": {
+                      "error": "Failed to parse the request body as JSON: key must be a string at line 1 column 2"
+                    }
+                  },
+                  "Bad id": {
+                    "summary": "The id in the path is not a number",
+                    "value": {
+                      "error": "Invalid URL: Cannot parse `abc` to a `i32`"
+                    }
+                  },
+                  "Bad status": {
+                    "summary": "Unknown status value",
+                    "value": {
+                      "error": "status must be pending, paid or cancelled"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No logged in user: the X-User-Id or X-User-Role header is missing or invalid. Through the gateway this means the bearer token is missing, expired or invalid (that 401 comes from the users service).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "missing or invalid user"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an admin can change the status this way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "not allowed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No reservation with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "reservation not found"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not sent as JSON (missing `Content-Type: application/json`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Expected request with `Content-Type: application/json`"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The JSON is valid but a field is missing or has the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Failed to deserialize the JSON body into the target type: missing field `status` at line 1 column 2"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected database error. The details are only in the service log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "database error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1617,6 +1826,23 @@
               "row": 6
             }
           ]
+        }
+      },
+      "UpdateStatusRequest": {
+        "type": "object",
+        "description": "Body for an admin to set the reservation status.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "`pending`, `paid` or `cancelled`.",
+            "example": "paid"
+          }
+        },
+        "example": {
+          "status": "paid"
         }
       }
     },

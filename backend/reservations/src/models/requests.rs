@@ -38,6 +38,16 @@ pub struct CreateReservationRequest {
     pub seats: Vec<SeatRequest>,
 }
 
+/// Body for an admin to set the reservation status.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(example = json!({ "status": "paid" }))]
+pub struct UpdateStatusRequest {
+    /// `pending`, `paid` or `cancelled`.
+    #[schema(example = "paid")]
+    pub status: String,
+}
+
 /// Body for changing seats. The new list replaces all old seats of the reservation.
 #[derive(Deserialize, ToSchema, Validate)]
 #[serde(rename_all = "camelCase")]

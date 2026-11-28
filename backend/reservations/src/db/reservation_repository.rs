@@ -168,6 +168,21 @@ pub async fn mark_cancelled(
     .await
 }
 
+pub async fn update_status(
+    connection: &mut PgConnection,
+    reservation_id: i32,
+    status: &str,
+) -> Result<Option<ReservationRow>, sqlx::Error> {
+    sqlx::query_as::<_, ReservationRow>(
+        "UPDATE reservations SET status = $2, updated_at = NOW()
+         WHERE id = $1 RETURNING *",
+    )
+    .bind(reservation_id)
+    .bind(status)
+    .fetch_optional(connection)
+    .await
+}
+
 // Cancelled seats stay saved but do not count as taken anymore
 pub async fn free_seats(
     connection: &mut PgConnection,
