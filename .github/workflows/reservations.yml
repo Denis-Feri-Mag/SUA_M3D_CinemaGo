@@ -1,4 +1,4 @@
-name: reservations
+name: reservations service
 
 on:
   pull_request:

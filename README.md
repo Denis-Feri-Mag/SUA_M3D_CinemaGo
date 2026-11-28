@@ -1,5 +1,8 @@
 # CinemaGo
 
+[![users service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/users.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/users.yml)
+[![reservations service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reservations.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reservations.yml)
+
 Cinema ticket booking app made of microservices, for the SUA course at FERI.
 Users can browse movies, see screenings, book seats, pay (simulated) and leave reviews.
 
