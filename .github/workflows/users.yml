@@ -1,4 +1,4 @@
-name: users
+name: users service
 
 on:
   pull_request:
