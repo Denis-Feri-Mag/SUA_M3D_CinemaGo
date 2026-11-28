@@ -5,7 +5,9 @@
 use sqlx::{PgConnection, PgExecutor, PgPool};
 
 use crate::models::requests::SeatRequest;
-use crate::models::reservation::{ReservationRow, SeatRow, STATUS_CANCELLED, STATUS_PENDING};
+use crate::models::reservation::{
+    ReservationRow, SeatRow, STATUS_CANCELLED, STATUS_PAID, STATUS_PENDING,
+};
 use crate::models::responses::TakenSeat;
 use uuid::Uuid;
 
@@ -130,6 +132,22 @@ pub async fn touch_pending_reservation(
          WHERE id = $1 AND status = $2 RETURNING *",
     )
     .bind(reservation_id)
+    .bind(STATUS_PENDING)
+    .fetch_optional(connection)
+    .await
+}
+
+// None means the reservation is not pending (already paid or cancelled)
+pub async fn mark_paid(
+    connection: &mut PgConnection,
+    reservation_id: i32,
+) -> Result<Option<ReservationRow>, sqlx::Error> {
+    sqlx::query_as::<_, ReservationRow>(
+        "UPDATE reservations SET status = $2, updated_at = NOW()
+         WHERE id = $1 AND status = $3 RETURNING *",
+    )
+    .bind(reservation_id)
+    .bind(STATUS_PAID)
     .bind(STATUS_PENDING)
     .fetch_optional(connection)
     .await

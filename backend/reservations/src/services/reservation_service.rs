@@ -126,6 +126,22 @@ pub async fn change_seats(
     with_seats(state, &reservation).await
 }
 
+pub async fn pay_reservation(
+    state: &AppState,
+    current_user: &CurrentUser,
+    reservation_id: i32,
+) -> Result<ReservationResponse, ApiError> {
+    find_reservation_for_user(state, current_user, reservation_id).await?;
+
+    // The payments service will be called here later
+    let mut transaction = state.pool.begin().await?;
+    let reservation = reservation_repository::mark_paid(&mut transaction, reservation_id)
+        .await?
+        .ok_or_else(|| ApiError::conflict("only pending reservations can be paid"))?;
+    transaction.commit().await?;
+    with_seats(state, &reservation).await
+}
+
 pub async fn cancel_reservation(
     state: &AppState,
     current_user: &CurrentUser,

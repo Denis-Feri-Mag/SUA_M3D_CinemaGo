@@ -1,5 +1,5 @@
 use axum::http::StatusCode;
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::Router;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
 use tracing::Level;
@@ -24,6 +24,10 @@ pub fn create_router(state: AppState) -> Router {
             get(reservation_controller::get_reservation)
                 .put(reservation_controller::update_reservation)
                 .delete(reservation_controller::cancel_reservation),
+        )
+        .route(
+            "/reservations/{id}/pay",
+            post(reservation_controller::pay_reservation),
         )
         .route(
             "/reservations/{id}/seats/{seat_id}",
