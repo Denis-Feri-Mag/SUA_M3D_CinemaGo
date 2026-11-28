@@ -1,15 +1,16 @@
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
+use uuid::Uuid;
 
 #[derive(FromRow)]
 pub struct RefreshTokenRow {
-    pub user_id: i32,
+    pub user_id: Uuid,
     pub expires_at: DateTime<Utc>,
 }
 
 pub async fn insert_refresh_token(
     pool: &PgPool,
-    user_id: i32,
+    user_id: Uuid,
     token_hash: &str,
     expires_at: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
@@ -37,7 +38,7 @@ pub async fn take_refresh_token(
 
 pub async fn delete_refresh_tokens_for_user(
     pool: &PgPool,
-    user_id: i32,
+    user_id: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM refresh_tokens WHERE user_id = $1")
         .bind(user_id)

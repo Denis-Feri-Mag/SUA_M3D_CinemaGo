@@ -13,6 +13,7 @@ use crate::models::requests::{
 use crate::models::responses::{ErrorResponse, LoginResponse, RefreshResponse, UserResponse};
 use crate::services::auth_service;
 use crate::state::AppState;
+use uuid::Uuid;
 
 #[utoipa::path(
     post,
@@ -127,10 +128,10 @@ pub async fn refresh(
     description = "Logs a user out on all devices: all access tokens issued before this call stop working and all refresh tokens are deleted.\n\n\
 **Who can call it:** the user themselves, or an admin for any user. Send `Authorization: Bearer <token>` from login.",
     security(("bearerAuth" = [])),
-    params(("id" = i32, Path, description = "User id", example = 7)),
+    params(("id" = Uuid, Path, description = "User id (UUID)", example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")),
     responses(
         (status = 204, description = "Logged out. No body."),
-        (status = 400, description = "The id in the path is not a whole number.", body = ErrorResponse, example = json!({ "error": "Invalid URL: Cannot parse `abc` to a `i32`" })),
+        (status = 400, description = "The id in the path is not a valid UUID.", body = ErrorResponse, example = json!({ "error": "Invalid URL: Cannot parse `id` with value `abc`: UUID parsing failed: invalid length: found 3" })),
         (status = 401, description = "The bearer token is missing, expired, invalid, or was logged out (logout, password change and deleting the user make old tokens stop working).", body = ErrorResponse, example = json!({ "error": "missing or invalid token" })),
         (status = 403, description = "The id is not your own and you are not an admin.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
         (status = 404, description = "No user with this id.", body = ErrorResponse, example = json!({ "error": "user not found" })),
@@ -140,7 +141,7 @@ pub async fn refresh(
 pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Path(user_id): Path<i32>,
+    Path(user_id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
     let logged_in_user = current_user::get_logged_in_user(&headers, &state).await?;
     auth_service::logout(&state, &logged_in_user, user_id).await?;
@@ -162,7 +163,7 @@ Not routed through the gateway, it is only called inside docker.",
             status = 200,
             description = "Token is valid. No body.",
             headers(
-                ("X-User-Id" = i32, description = "Id of the logged in user, for example 7"),
+                ("X-User-Id" = Uuid, description = "Id of the logged in user (UUID), for example 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"),
                 ("X-User-Role" = String, description = "`user` or `admin`")
             )
         ),

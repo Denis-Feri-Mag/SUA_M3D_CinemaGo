@@ -1,14 +1,15 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 /// A user account. The password hash is never returned.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserResponse {
-    /// User id. Other services get it in the X-User-Id header.
-    #[schema(example = 7)]
-    pub id: i32,
+    /// User id (UUID). Other services get it in the X-User-Id header.
+    #[schema(example = "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e")]
+    pub id: Uuid,
     /// Display name.
     #[schema(example = "Test User")]
     pub name: String,
@@ -27,7 +28,7 @@ pub struct UserResponse {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserPage {
-    /// Users on this page, sorted by id.
+    /// Users on this page, oldest first.
     pub items: Vec<UserResponse>,
     /// Page number that was returned.
     #[schema(example = 1)]

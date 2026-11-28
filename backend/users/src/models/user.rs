@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 use crate::models::responses::UserResponse;
 
@@ -10,7 +11,7 @@ pub const ROLE_USER: &str = "user";
 // One row from the users table
 #[derive(FromRow)]
 pub struct UserRow {
-    pub id: i32,
+    pub id: Uuid,
     pub name: String,
     pub email: String,
     pub password_hash: String,
@@ -22,7 +23,7 @@ pub struct UserRow {
 // What we keep in the cache, without the password hash
 #[derive(Serialize, Deserialize)]
 pub struct CachedUser {
-    pub id: i32,
+    pub id: Uuid,
     pub name: String,
     pub email: String,
     pub role: String,
