@@ -53,18 +53,18 @@ services:
   #   networks:
   #     - dev
 
-  # screenings:
-  #   ports:
-  #     - "8083:8080"
-  #   networks:
-  #     - dev
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  # screenings-db:
-  #   ports:
-  #     - "5434:5432"
-  #   networks:
-  #     - dev
+  screenings:
+    ports:
+      - "8083:8080"
+    networks:
+      - dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  screenings-db:
+    ports:
+      - "5434:5432"
+    networks:
+      - dev
 
   reservations:
     ports:
@@ -79,18 +79,18 @@ services:
     networks:
       - dev
 
-  # payments:
-  #   ports:
-  #     - "8085:8080"
-  #   networks:
-  #     - dev
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  # payments-db:
-  #   ports:
-  #     - "5436:5432"
-  #   networks:
-  #     - dev
+  payments:
+    ports:
+      - "8085:8080"
+    networks:
+      - dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  payments-db:
+    ports:
+      - "5436:5432"
+    networks:
+      - dev
 
   reviews:
     ports:

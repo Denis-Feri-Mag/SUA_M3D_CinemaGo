@@ -1,0 +1,68 @@
+// Tiny fake of the movies and notifications services, only for testing
+// screenings and payments before the real services exist.
+// Plain Node, no packages. Used by docker-compose.matea-test.yml in the repo root.
+//
+//   GET    /movies/{id}     movies 1 to 5 exist (200), every other id gives 404
+//   POST   /notifications   saves { userId, title, message }, answers 201
+//                           userId 00000000-0000-0000-0000-000000000000 answers 500 (to test failures)
+//   GET    /notifications   the saved notifications, ?userId= filters them
+//   GET    /health          { status: "ok" }
+
+const http = require('http');
+
+const PORT = Number(process.env.PORT) || 8080;
+const FAILING_USER = '00000000-0000-0000-0000-000000000000';
+const notifications = [];
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://mock');
+  console.log(`${req.method} ${req.url}`);
+
+  if (req.method === 'GET' && url.pathname === '/health') {
+    return sendJson(res, 200, { status: 'ok' });
+  }
+
+  const movieMatch = /^\/movies\/(\d+)$/.exec(url.pathname);
+  if (req.method === 'GET' && movieMatch) {
+    const id = Number(movieMatch[1]);
+    if (id >= 1 && id <= 5) {
+      return sendJson(res, 200, { id, title: `Test movie ${id}` });
+    }
+    return sendJson(res, 404, { error: 'movie not found' });
+  }
+
+  if (url.pathname === '/notifications' && req.method === 'GET') {
+    const userId = url.searchParams.get('userId');
+    return sendJson(res, 200, notifications.filter((n) => !userId || n.userId === userId));
+  }
+
+  if (url.pathname === '/notifications' && req.method === 'POST') {
+    let text = '';
+    req.on('data', (chunk) => { text += chunk; });
+    req.on('end', () => {
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return sendJson(res, 400, { error: 'invalid json' });
+      }
+      if (body.userId === FAILING_USER) {
+        return sendJson(res, 500, { error: 'simulated failure' });
+      }
+      const saved = { id: notifications.length + 1, userId: body.userId, title: body.title, message: body.message };
+      notifications.push(saved);
+      return sendJson(res, 201, saved);
+    });
+    return;
+  }
+
+  return sendJson(res, 404, { error: 'not found' });
+});
+
+server.listen(PORT, () => console.log(`mock movies + notifications on port ${PORT}`));
+process.on('SIGTERM', () => server.close(() => process.exit(0)));

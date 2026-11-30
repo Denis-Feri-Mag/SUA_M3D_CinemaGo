@@ -147,47 +147,59 @@ services:
   #   networks:
   #     - movies-db-net
 
-  # ---- screenings (uncomment when the service exists) ----
-  # screenings:
-  #   build: ./backend/screenings
-  #   environment:
-  #     PORT: 8080
-  #     DB_URL: postgres://m3d_screenings:${SCREENINGS_DB_PASSWORD}@screenings-db:5432/m3d_screenings
-  #     MOVIES_URL: ${MOVIES_URL:-http://movies:8080}
-  #   depends_on:
-  #     screenings-db:
-  #       condition: service_healthy
-  #   networks:
-  #     - backend
-  #     - screenings-db-net
-  #   labels:
-  #     - traefik.enable=true
-  #     - traefik.http.services.screenings.loadbalancer.server.port=8080
-  #     # Protected: everything under /api/screenings
-  #     - traefik.http.routers.screenings.rule=PathPrefix(`/api/screenings`)
-  #     - traefik.http.routers.screenings.middlewares=auth@file,strip-api@file
-  #     # Public: GET without a token
-  #     - traefik.http.routers.screenings-public.rule=Method(`GET`) && PathPrefix(`/api/screenings`)
-  #     - traefik.http.routers.screenings-public.middlewares=strip-api@file
-  #     # Public: health and swagger, /api/screenings/docs/ becomes /docs/
-  #     - traefik.http.routers.screenings-docs.rule=Path(`/api/screenings/health`) || PathPrefix(`/api/screenings/docs`) || Path(`/api/screenings/openapi.json`)
-  #     - traefik.http.routers.screenings-docs.middlewares=screenings-strip
-  #     - traefik.http.middlewares.screenings-strip.stripprefix.prefixes=/api/screenings
+  # ---- screenings (Node.js + Express) ----
+  # The healthcheck (GET /health) is in backend/screenings/Dockerfile
+  screenings:
+    build: ./backend/screenings
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      DB_URL: postgres://m3d_screenings:${SCREENINGS_DB_PASSWORD}@screenings-db:5432/m3d_screenings
+      MOVIES_URL: ${MOVIES_URL:-http://movies:8080}
+    depends_on:
+      screenings-db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    networks:
+      - backend
+      - screenings-db-net
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.screenings.loadbalancer.server.port=8080
+      # Protected: everything under /api/screenings
+      - traefik.http.routers.screenings.rule=PathPrefix(`/api/screenings`)
+      - traefik.http.routers.screenings.middlewares=auth@file,strip-api@file
+      # Public: GET without a token
+      - traefik.http.routers.screenings-public.rule=Method(`GET`) && PathPrefix(`/api/screenings`)
+      - traefik.http.routers.screenings-public.middlewares=strip-api@file
+      # Public: health and swagger, /api/screenings/docs/ becomes /docs/
+      - traefik.http.routers.screenings-docs.rule=Path(`/api/screenings/health`) || PathPrefix(`/api/screenings/docs`) || Path(`/api/screenings/openapi.json`) || Path(`/api/screenings/openapi.yaml`)
+      - traefik.http.routers.screenings-docs.middlewares=screenings-strip
+      - traefik.http.middlewares.screenings-strip.stripprefix.prefixes=/api/screenings
 
-  # screenings-db:
-  #   image: postgres:16-alpine
-  #   environment:
-  #     POSTGRES_DB: m3d_screenings
-  #     POSTGRES_USER: m3d_screenings
-  #     POSTGRES_PASSWORD: ${SCREENINGS_DB_PASSWORD}
-  #   volumes:
-  #     - screenings-data:/var/lib/postgresql/data
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U m3d_screenings -d m3d_screenings"]
-  #     interval: 5s
-  #     retries: 10
-  #   networks:
-  #     - screenings-db-net
+  screenings-db:
+    image: postgres:16-alpine
+    # The service uses at most 5 connections, 20 is plenty and saves memory
+    command: postgres -c max_connections=20
+    environment:
+      POSTGRES_DB: m3d_screenings
+      POSTGRES_USER: m3d_screenings
+      POSTGRES_PASSWORD: ${SCREENINGS_DB_PASSWORD}
+    volumes:
+      - screenings-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3d_screenings -d m3d_screenings"]
+      interval: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    networks:
+      - screenings-db-net
 
   reservations:
     build: ./backend/reservations
@@ -240,44 +252,56 @@ services:
     networks:
       - reservations-db-net
 
-  # ---- payments (uncomment when the service exists) ----
-  # payments:
-  #   build: ./backend/payments
-  #   environment:
-  #     PORT: 8080
-  #     DB_URL: postgres://m3d_payments:${PAYMENTS_DB_PASSWORD}@payments-db:5432/m3d_payments
-  #     RESERVATIONS_URL: ${RESERVATIONS_URL:-http://reservations:8080}
-  #   depends_on:
-  #     payments-db:
-  #       condition: service_healthy
-  #   networks:
-  #     - backend
-  #     - payments-db-net
-  #   labels:
-  #     - traefik.enable=true
-  #     - traefik.http.services.payments.loadbalancer.server.port=8080
-  #     # Protected: everything under /api/payments
-  #     - traefik.http.routers.payments.rule=PathPrefix(`/api/payments`)
-  #     - traefik.http.routers.payments.middlewares=auth@file,strip-api@file
-  #     # Public: health and swagger, /api/payments/docs/ becomes /docs/
-  #     - traefik.http.routers.payments-docs.rule=Path(`/api/payments/health`) || PathPrefix(`/api/payments/docs`) || Path(`/api/payments/openapi.json`)
-  #     - traefik.http.routers.payments-docs.middlewares=payments-strip
-  #     - traefik.http.middlewares.payments-strip.stripprefix.prefixes=/api/payments
+  # ---- payments (Node.js + Express) ----
+  # The healthcheck (GET /health) is in backend/payments/Dockerfile
+  payments:
+    build: ./backend/payments
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      DB_URL: postgres://m3d_payments:${PAYMENTS_DB_PASSWORD}@payments-db:5432/m3d_payments
+      NOTIFICATIONS_URL: ${NOTIFICATIONS_URL:-http://notifications:8080}
+    depends_on:
+      payments-db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    networks:
+      - backend
+      - payments-db-net
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.payments.loadbalancer.server.port=8080
+      # Protected: everything under /api/payments
+      - traefik.http.routers.payments.rule=PathPrefix(`/api/payments`)
+      - traefik.http.routers.payments.middlewares=auth@file,strip-api@file
+      # Public: health and swagger, /api/payments/docs/ becomes /docs/
+      - traefik.http.routers.payments-docs.rule=Path(`/api/payments/health`) || PathPrefix(`/api/payments/docs`) || Path(`/api/payments/openapi.json`) || Path(`/api/payments/openapi.yaml`)
+      - traefik.http.routers.payments-docs.middlewares=payments-strip
+      - traefik.http.middlewares.payments-strip.stripprefix.prefixes=/api/payments
 
-  # payments-db:
-  #   image: postgres:16-alpine
-  #   environment:
-  #     POSTGRES_DB: m3d_payments
-  #     POSTGRES_USER: m3d_payments
-  #     POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD}
-  #   volumes:
-  #     - payments-data:/var/lib/postgresql/data
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U m3d_payments -d m3d_payments"]
-  #     interval: 5s
-  #     retries: 10
-  #   networks:
-  #     - payments-db-net
+  payments-db:
+    image: postgres:16-alpine
+    # The service uses at most 5 connections, 20 is plenty and saves memory
+    command: postgres -c max_connections=20
+    environment:
+      POSTGRES_DB: m3d_payments
+      POSTGRES_USER: m3d_payments
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD}
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3d_payments -d m3d_payments"]
+      interval: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    networks:
+      - payments-db-net
 
   reviews:
     build: ./backend/reviews
@@ -395,15 +419,15 @@ services:
       # movies:
       #   condition: service_started
       #   required: false
-      # screenings:
-      #   condition: service_started
-      #   required: false
+      screenings:
+        condition: service_healthy
+        required: false
       reservations:
         condition: service_healthy
         required: false
-      # payments:
-      #   condition: service_started
-      #   required: false
+      payments:
+        condition: service_healthy
+        required: false
       reviews:
         condition: service_healthy
         required: false
@@ -421,12 +445,12 @@ networks:
     internal: true
   # movies-db-net:
   #   internal: true
-  # screenings-db-net:
-  #   internal: true
+  screenings-db-net:
+    internal: true
   reservations-db-net:
     internal: true
-  # payments-db-net:
-  #   internal: true
+  payments-db-net:
+    internal: true
   reviews-db-net:
     internal: true
   notifications-db-net:
@@ -435,8 +459,8 @@ networks:
 volumes:
   users-data:
   # movies-data:
-  # screenings-data:
+  screenings-data:
   reservations-data:
-  # payments-data:
+  payments-data:
   reviews-data:
   notifications-data:

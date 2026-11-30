@@ -1,0 +1,65 @@
+// Builds the Express app: middleware, docs, routes and error handling.
+// server.js starts it, the tests call it over HTTP.
+
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const yaml = require('js-yaml');
+const swaggerUi = require('swagger-ui-express');
+const screeningsRouter = require('./routes/screenings');
+const { HttpError } = require('./helpers');
+
+// The OpenAPI spec is written once in openapi.yaml and also served as JSON,
+// so /openapi.yaml and /openapi.json always say the same thing.
+const openapiYaml = fs.readFileSync(path.join(__dirname, '..', 'openapi.yaml'), 'utf8');
+const openapiSpec = yaml.load(openapiYaml);
+
+function createApp() {
+  const app = express();
+
+  // Do not tell everyone that we use Express
+  app.disable('x-powered-by');
+
+  // Read JSON bodies, at most 10 kB
+  app.use(express.json({ limit: '10kb' }));
+
+  app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
+  // API docs
+  app.get('/openapi.json', (req, res) => res.json(openapiSpec));
+  app.get('/openapi.yaml', (req, res) => res.type('application/yaml').send(openapiYaml));
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
+
+  app.use('/screenings', screeningsRouter);
+
+  // No route matched
+  app.use((req, res) => {
+    res.status(404).json({ error: 'not found' });
+  });
+
+  // Every error ends here. Express knows this is the error handler because it has 4 parameters.
+  // eslint-disable-next-line no-unused-vars
+  app.use((error, req, res, next) => {
+    if (error instanceof HttpError) {
+      return res.status(error.status).json({ error: error.message, ...error.extra });
+    }
+    // Errors from express.json()
+    if (error.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'invalid json' });
+    }
+    if (error.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'body is too large' });
+    }
+    // 23505 = PostgreSQL "unique violation", the only unique rule is one seat per screening
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'seat already taken' });
+    }
+    // Anything else is a bug or a database problem: log it, but do not show details to the client
+    console.error('unexpected error:', error);
+    return res.status(500).json({ error: 'internal error' });
+  });
+
+  return app;
+}
+
+module.exports = { createApp };
