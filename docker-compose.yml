@@ -279,86 +279,98 @@ services:
   #   networks:
   #     - payments-db-net
 
-  # ---- reviews (uncomment when the service exists) ----
-  # reviews:
-  #   build: ./backend/reviews
-  #   environment:
-  #     PORT: 8080
-  #     DB_URL: postgres://m3d_reviews:${REVIEWS_DB_PASSWORD}@reviews-db:5432/m3d_reviews
-  #     MOVIES_URL: ${MOVIES_URL:-http://movies:8080}
-  #   depends_on:
-  #     reviews-db:
-  #       condition: service_healthy
-  #   networks:
-  #     - backend
-  #     - reviews-db-net
-  #   labels:
-  #     - traefik.enable=true
-  #     - traefik.http.services.reviews.loadbalancer.server.port=8080
-  #     # Protected: everything under /api/reviews
-  #     - traefik.http.routers.reviews.rule=PathPrefix(`/api/reviews`)
-  #     - traefik.http.routers.reviews.middlewares=auth@file,strip-api@file
-  #     # Public: GET without a token
-  #     - traefik.http.routers.reviews-public.rule=Method(`GET`) && PathPrefix(`/api/reviews`)
-  #     - traefik.http.routers.reviews-public.middlewares=strip-api@file
-  #     # Public: health and swagger, /api/reviews/docs/ becomes /docs/
-  #     - traefik.http.routers.reviews-docs.rule=Path(`/api/reviews/health`) || PathPrefix(`/api/reviews/docs`) || Path(`/api/reviews/openapi.json`)
-  #     - traefik.http.routers.reviews-docs.middlewares=reviews-strip
-  #     - traefik.http.middlewares.reviews-strip.stripprefix.prefixes=/api/reviews
+  reviews:
+    build: ./backend/reviews
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      DB_URL: postgres://m3d_reviews:${REVIEWS_DB_PASSWORD}@reviews-db:5432/m3d_reviews
+      MOVIES_URL: ${MOVIES_URL:-http://movies:8080}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      reviews-db:
+        condition: service_healthy
+    networks:
+      - backend
+      - reviews-db-net
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.reviews.loadbalancer.server.port=8080
+      # Protected: everything under /api/reviews
+      - traefik.http.routers.reviews.rule=PathPrefix(`/api/reviews`)
+      - traefik.http.routers.reviews.middlewares=auth@file,strip-api@file
+      # Public: GET without a token
+      - traefik.http.routers.reviews-public.rule=Method(`GET`) && PathPrefix(`/api/reviews`)
+      - traefik.http.routers.reviews-public.middlewares=strip-api@file
+      # Public: health and swagger, /api/reviews/docs/ becomes /docs/
+      - traefik.http.routers.reviews-docs.rule=Path(`/api/reviews/health`) || PathPrefix(`/api/reviews/docs`) || Path(`/api/reviews/openapi.json`)
+      - traefik.http.routers.reviews-docs.middlewares=reviews-strip
+      - traefik.http.middlewares.reviews-strip.stripprefix.prefixes=/api/reviews
 
-  # reviews-db:
-  #   image: postgres:16-alpine
-  #   environment:
-  #     POSTGRES_DB: m3d_reviews
-  #     POSTGRES_USER: m3d_reviews
-  #     POSTGRES_PASSWORD: ${REVIEWS_DB_PASSWORD}
-  #   volumes:
-  #     - reviews-data:/var/lib/postgresql/data
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U m3d_reviews -d m3d_reviews"]
-  #     interval: 5s
-  #     retries: 10
-  #   networks:
-  #     - reviews-db-net
+  reviews-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: m3d_reviews
+      POSTGRES_USER: m3d_reviews
+      POSTGRES_PASSWORD: ${REVIEWS_DB_PASSWORD}
+    volumes:
+      - reviews-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3d_reviews -d m3d_reviews"]
+      interval: 5s
+      retries: 10
+    networks:
+      - reviews-db-net
 
-  # ---- notifications (uncomment when the service exists) ----
-  # notifications:
-  #   build: ./backend/notifications
-  #   environment:
-  #     PORT: 8080
-  #     DB_URL: postgres://m3d_notifications:${NOTIFICATIONS_DB_PASSWORD}@notifications-db:5432/m3d_notifications
-  #     USERS_URL: ${USERS_URL:-http://users:8080}
-  #   depends_on:
-  #     notifications-db:
-  #       condition: service_healthy
-  #   networks:
-  #     - backend
-  #     - notifications-db-net
-  #   labels:
-  #     - traefik.enable=true
-  #     - traefik.http.services.notifications.loadbalancer.server.port=8080
-  #     # Protected: everything under /api/notifications
-  #     - traefik.http.routers.notifications.rule=PathPrefix(`/api/notifications`)
-  #     - traefik.http.routers.notifications.middlewares=auth@file,strip-api@file
-  #     # Public: health and swagger, /api/notifications/docs/ becomes /docs/
-  #     - traefik.http.routers.notifications-docs.rule=Path(`/api/notifications/health`) || PathPrefix(`/api/notifications/docs`) || Path(`/api/notifications/openapi.json`)
-  #     - traefik.http.routers.notifications-docs.middlewares=notifications-strip
-  #     - traefik.http.middlewares.notifications-strip.stripprefix.prefixes=/api/notifications
+  notifications:
+    build: ./backend/notifications
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      DB_URL: postgres://m3d_notifications:${NOTIFICATIONS_DB_PASSWORD}@notifications-db:5432/m3d_notifications
+      USERS_URL: ${USERS_URL:-http://users:8080}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      notifications-db:
+        condition: service_healthy
+    networks:
+      - backend
+      - notifications-db-net
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.notifications.loadbalancer.server.port=8080
+      # Protected: everything under /api/notifications
+      - traefik.http.routers.notifications.rule=PathPrefix(`/api/notifications`)
+      - traefik.http.routers.notifications.middlewares=auth@file,strip-api@file
+      # Public: health and swagger, /api/notifications/docs/ becomes /docs/
+      - traefik.http.routers.notifications-docs.rule=Path(`/api/notifications/health`) || PathPrefix(`/api/notifications/docs`) || Path(`/api/notifications/openapi.json`)
+      - traefik.http.routers.notifications-docs.middlewares=notifications-strip
+      - traefik.http.middlewares.notifications-strip.stripprefix.prefixes=/api/notifications
 
-  # notifications-db:
-  #   image: postgres:16-alpine
-  #   environment:
-  #     POSTGRES_DB: m3d_notifications
-  #     POSTGRES_USER: m3d_notifications
-  #     POSTGRES_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
-  #   volumes:
-  #     - notifications-data:/var/lib/postgresql/data
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U m3d_notifications -d m3d_notifications"]
-  #     interval: 5s
-  #     retries: 10
-  #   networks:
-  #     - notifications-db-net
+  notifications-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: m3d_notifications
+      POSTGRES_USER: m3d_notifications
+      POSTGRES_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
+    volumes:
+      - notifications-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3d_notifications -d m3d_notifications"]
+      interval: 5s
+      retries: 10
+    networks:
+      - notifications-db-net
 
   # Prints the gateway and service URLs once everything is up, then stops.
   # The table is in infra/info/print-info.sh. When you enable your service,
@@ -392,12 +404,12 @@ services:
       # payments:
       #   condition: service_started
       #   required: false
-      # reviews:
-      #   condition: service_started
-      #   required: false
-      # notifications:
-      #   condition: service_started
-      #   required: false
+      reviews:
+        condition: service_healthy
+        required: false
+      notifications:
+        condition: service_healthy
+        required: false
 
 networks:
   public:
@@ -415,10 +427,10 @@ networks:
     internal: true
   # payments-db-net:
   #   internal: true
-  # reviews-db-net:
-  #   internal: true
-  # notifications-db-net:
-  #   internal: true
+  reviews-db-net:
+    internal: true
+  notifications-db-net:
+    internal: true
 
 volumes:
   users-data:
@@ -426,5 +438,5 @@ volumes:
   # screenings-data:
   reservations-data:
   # payments-data:
-  # reviews-data:
-  # notifications-data:
+  reviews-data:
+  notifications-data:

@@ -1,0 +1,456 @@
+openapi: 3.0.3
+info:
+  title: CinemaGo reviews service
+  version: 1.0.0
+  description: |
+    Lets users rate (1 to 5) and comment on movies. One review per user and movie.
+
+    When a review is created the service asks the movies service
+    (`GET {MOVIES_URL}/movies/{id}`, 3 second timeout) if the movie exists:
+    unknown movie gives 404, movies service down or too slow gives 503.
+
+    **Who is calling:** through the gateway, Traefik checks the token and sends `X-User-Id` and `X-User-Role`.
+    The reviewer is `X-User-Id`. Changing or deleting a review needs its author or an admin,
+    hiding a review and deleting all reviews of a movie need an admin. Direct calls without these headers
+    are not restricted (dev and tests only), and then `userId` must be in the body when creating a review.
+
+    Through the gateway all GET routes are public. Everything else needs `Authorization: Bearer <token>`.
+servers:
+  - url: /api
+    description: Through the gateway (Traefik removes /api, so /api/reviews/1 reaches the service as /reviews/1)
+  - url: /
+    description: Direct to the service
+tags:
+  - name: reviews
+paths:
+  /health:
+    get:
+      summary: Health check
+      description: Returns 200 while the service runs. Used by the Docker healthcheck.
+      responses:
+        '200':
+          description: The service is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /reviews:
+    post:
+      tags: [reviews]
+      summary: Write a review
+      description: |
+        `rating` is a whole number from 1 to 5, `comment` is optional (up to 1000 characters).
+        The reviewer is `X-User-Id` when it is sent, otherwise `userId` from the body.
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReview'
+      responses:
+        '201':
+          description: Review created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: The movie does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: movie does not exist
+        '409':
+          description: This user already reviewed this movie.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: you already reviewed this movie
+        '503':
+          description: The movies service is down, too slow (more than 3 seconds) or answered with an error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: movies service unavailable
+  /reviews/movie/{movieId}:
+    get:
+      tags: [reviews]
+      summary: List the reviews of a movie, newest first
+      description: Hidden reviews are left out unless `includeHidden=true`.
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+        - name: includeHidden
+          in: query
+          description: true also returns hidden reviews.
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          description: Page number, starts at 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          description: Items per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: One page of reviews (empty list if the movie has none).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Review'
+                  page:
+                    type: integer
+                    example: 1
+                  pageSize:
+                    type: integer
+                    example: 20
+                  total:
+                    type: integer
+                    example: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    delete:
+      tags: [reviews]
+      summary: Delete all reviews of a movie
+      description: Admin only. Without a user header (direct call) it is not checked.
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/XUserRole'
+      responses:
+        '200':
+          description: How many reviews were deleted (0 if there were none).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted:
+                    type: integer
+                    example: 4
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+  /reviews/movie/{movieId}/summary:
+    get:
+      tags: [reviews]
+      summary: Number of reviews and average rating of a movie
+      description: Hidden reviews are not counted. The database computes both values.
+      parameters:
+        - $ref: '#/components/parameters/MovieId'
+      responses:
+        '200':
+          description: The summary. `averageRating` is null when there are no reviews, else rounded to 2 decimals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /reviews/{id}:
+    get:
+      tags: [reviews]
+      summary: Get one review
+      description: Also returns hidden reviews.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [reviews]
+      summary: Change rating and comment
+      description: |
+        Only the author or an admin. `rating` is required, a missing `comment` becomes empty.
+        Without a user header (direct call) it is not checked.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/XUserRole'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReview'
+      responses:
+        '200':
+          description: The changed review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/NotAuthor'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [reviews]
+      summary: Delete one review
+      description: Only the author or an admin. Without a user header (direct call) it is not checked.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/XUserRole'
+      responses:
+        '204':
+          description: Deleted, no body.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/NotAuthor'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /reviews/{id}/like:
+    post:
+      tags: [reviews]
+      summary: Like a review
+      description: No body needed. Adds 1 to `likes` inside the database, so likes at the same time are all counted.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The review with the new `likes`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /reviews/{id}/visibility:
+    put:
+      tags: [reviews]
+      summary: Hide or show a review
+      description: Admin only. Without a user header (direct call) it is not checked.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/XUserRole'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isHidden]
+              properties:
+                isHidden:
+                  type: boolean
+                  example: true
+      responses:
+        '200':
+          description: The review with the new `isHidden`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/AdminOnly'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Review id.
+      schema:
+        type: integer
+        minimum: 1
+        example: 7
+    MovieId:
+      name: movieId
+      in: path
+      required: true
+      description: Movie id.
+      schema:
+        type: integer
+        minimum: 1
+        example: 3
+    XUserId:
+      name: X-User-Id
+      in: header
+      required: false
+      description: Set by the gateway from the token. Leave empty for direct calls.
+      schema:
+        type: string
+        format: uuid
+    XUserRole:
+      name: X-User-Role
+      in: header
+      required: false
+      description: Set by the gateway from the token, `user` or `admin`. Leave empty for direct calls.
+      schema:
+        type: string
+        enum: [user, admin]
+  responses:
+    BadRequest:
+      description: A path value, query value, header or body field is not valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: rating must be an integer from 1 to 5
+    NotFound:
+      description: No review with this id.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: review not found
+    NotAuthor:
+      description: The review belongs to someone else and the caller is not an admin.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: you can only change your own review
+    AdminOnly:
+      description: The caller is not an admin.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: only an admin can do this
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: review not found
+    Review:
+      type: object
+      required: [id, movieId, userId, rating, comment, likes, isHidden, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          example: 7
+        movieId:
+          type: integer
+          example: 3
+        userId:
+          type: string
+          format: uuid
+          example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 4
+        comment:
+          type: string
+          maxLength: 1000
+          example: Great movie, the ending was a surprise.
+        likes:
+          type: integer
+          example: 2
+        isHidden:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-11-20T18:30:00Z'
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2026-11-20T18:30:00Z'
+    CreateReview:
+      type: object
+      required: [movieId, rating]
+      properties:
+        movieId:
+          type: integer
+          minimum: 1
+          example: 3
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 4
+        comment:
+          type: string
+          maxLength: 1000
+          example: Great movie, the ending was a surprise.
+        userId:
+          type: string
+          format: uuid
+          description: Only used when `X-User-Id` is not sent (direct calls).
+          example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e
+    UpdateReview:
+      type: object
+      required: [rating]
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        comment:
+          type: string
+          maxLength: 1000
+          example: Even better the second time.
+    Summary:
+      type: object
+      required: [movieId, count, averageRating]
+      properties:
+        movieId:
+          type: integer
+          example: 3
+        count:
+          type: integer
+          example: 12
+        averageRating:
+          type: number
+          nullable: true
+          example: 4.25

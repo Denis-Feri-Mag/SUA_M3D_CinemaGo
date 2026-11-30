@@ -92,31 +92,31 @@ services:
   #   networks:
   #     - dev
 
-  # reviews:
-  #   ports:
-  #     - "8086:8080"
-  #   networks:
-  #     - dev
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  # reviews-db:
-  #   ports:
-  #     - "5437:5432"
-  #   networks:
-  #     - dev
+  reviews:
+    ports:
+      - "8086:8080"
+    networks:
+      - dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  reviews-db:
+    ports:
+      - "5437:5432"
+    networks:
+      - dev
 
-  # notifications:
-  #   ports:
-  #     - "8087:8080"
-  #   networks:
-  #     - dev
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  # notifications-db:
-  #   ports:
-  #     - "5438:5432"
-  #   networks:
-  #     - dev
+  notifications:
+    ports:
+      - "8087:8080"
+    networks:
+      - dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  notifications-db:
+    ports:
+      - "5438:5432"
+    networks:
+      - dev
 
 networks:
   dev:
