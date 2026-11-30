@@ -1,0 +1,77 @@
+# Test setup for screenings and payments ONLY (Matea), separate from the main compose files.
+# Uses a tiny mock instead of the real movies and notifications services,
+# so both services can be tested before those services exist.
+#
+#   docker compose -f docker-compose.matea-test.yml up --build -d --wait
+#   (try them on http://localhost:8083/docs and http://localhost:8085/docs)
+#   docker compose -f docker-compose.matea-test.yml down -v
+#
+# Ports on your machine: screenings 8083, payments 8085, mock 8099
+# (http://localhost:8099/notifications shows the notifications payments sent).
+# Stop the main dev stack first if it uses the same ports.
+
+name: m3d-matea-test
+
+services:
+  # Fake movies (GET /movies/1..5) and notifications (POST/GET /notifications), plain Node
+  mock:
+    image: node:22-alpine
+    command: ["node", "/mock/mock-services.js"]
+    environment:
+      PORT: 8080
+    volumes:
+      - ./backend/screenings/tests/mock-services.js:/mock/mock-services.js:ro
+    ports:
+      - "8099:8080"
+
+  screenings:
+    build: ./backend/screenings
+    environment:
+      PORT: 8080
+      DB_URL: postgres://m3d_screenings:testpassword@screenings-db:5432/m3d_screenings
+      MOVIES_URL: http://mock:8080
+    depends_on:
+      screenings-db:
+        condition: service_healthy
+      mock:
+        condition: service_started
+    ports:
+      - "8083:8080"
+
+  screenings-db:
+    image: postgres:16-alpine
+    command: postgres -c max_connections=20
+    environment:
+      POSTGRES_DB: m3d_screenings
+      POSTGRES_USER: m3d_screenings
+      POSTGRES_PASSWORD: testpassword
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3d_screenings -d m3d_screenings"]
+      interval: 5s
+      retries: 10
+
+  payments:
+    build: ./backend/payments
+    environment:
+      PORT: 8080
+      DB_URL: postgres://m3d_payments:testpassword@payments-db:5432/m3d_payments
+      NOTIFICATIONS_URL: http://mock:8080
+    depends_on:
+      payments-db:
+        condition: service_healthy
+      mock:
+        condition: service_started
+    ports:
+      - "8085:8080"
+
+  payments-db:
+    image: postgres:16-alpine
+    command: postgres -c max_connections=20
+    environment:
+      POSTGRES_DB: m3d_payments
+      POSTGRES_USER: m3d_payments
+      POSTGRES_PASSWORD: testpassword
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3d_payments -d m3d_payments"]
+      interval: 5s
+      retries: 10
