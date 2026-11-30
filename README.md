@@ -2,6 +2,8 @@
 
 [![users service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/users.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/users.yml)
 [![reservations service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reservations.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reservations.yml)
+[![notifications service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/notifications.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/notifications.yml)
+[![reviews service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reviews.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reviews.yml)
 
 Cinema ticket booking app made of microservices, for the SUA course at FERI.
 Users can browse movies, see screenings, book seats, pay (simulated) and leave reviews.
@@ -33,8 +35,8 @@ Your service reaches the others and its database on `localhost` with their dev p
 | screenings             | backend/screenings    | TBD         | 8083 | Matea    | TBD      |
 | reservations           | backend/reservations  | Rust (axum) | 8084 | Denis    | TBD      |
 | payments               | backend/payments      | TBD         | 8085 | Matea    | TBD      |
-| reviews                | backend/reviews       | TBD         | 8086 | Mila     | TBD      |
-| notifications          | backend/notifications | TBD         | 8087 | Mila     | TBD      |
+| reviews                | backend/reviews       | Node (Express) | 8086 | Mila  | TBD      |
+| notifications          | backend/notifications | Node (Express) | 8087 | Mila  | TBD      |
 | frontend               | frontend              | TBD         | TBD  | Marija   | TBD      |
 | gateway, docs, compose |                       | Traefik v3  |      | everyone | everyone |
 

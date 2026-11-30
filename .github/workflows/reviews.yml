@@ -1,0 +1,48 @@
+name: reviews service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/reviews/**"
+      - ".github/workflows/reviews.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/reviews/**"
+      - ".github/workflows/reviews.yml"
+
+defaults:
+  run:
+    working-directory: backend/reviews
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: m3d_reviews
+          POSTGRES_PASSWORD: changeme
+          POSTGRES_DB: m3d_reviews
+        ports:
+          - 5437:5432
+        options: >-
+          --health-cmd "pg_isready -U m3d_reviews -d m3d_reviews"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DB_URL: postgres://m3d_reviews:changeme@localhost:5437/m3d_reviews
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/reviews/package-lock.json
+      - run: npm ci
+      # Starts the service and a fake users service, then calls every endpoint
+      - run: npm test
+      - run: docker build -t reviews .
