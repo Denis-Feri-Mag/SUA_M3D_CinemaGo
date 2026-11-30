@@ -1,0 +1,48 @@
+name: notifications service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/notifications/**"
+      - ".github/workflows/notifications.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/notifications/**"
+      - ".github/workflows/notifications.yml"
+
+defaults:
+  run:
+    working-directory: backend/notifications
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: m3d_notifications
+          POSTGRES_PASSWORD: changeme
+          POSTGRES_DB: m3d_notifications
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U m3d_notifications -d m3d_notifications"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DB_URL: postgres://m3d_notifications:changeme@localhost:5438/m3d_notifications
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/notifications/package-lock.json
+      - run: npm ci
+      # Starts the service and a fake users service, then calls every endpoint
+      - run: npm test
+      - run: docker build -t notifications .
