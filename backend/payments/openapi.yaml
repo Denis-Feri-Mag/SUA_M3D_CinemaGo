@@ -31,10 +31,10 @@ info:
 
     Every error is JSON like `{ "error": "payment not found" }`.
 servers:
-  - url: http://localhost:8080/api
-    description: Through the Traefik gateway
   - url: http://localhost:8085
     description: Directly (dev port)
+  - url: http://localhost:8080/api
+    description: Through the Traefik gateway (choose this on the /api/payments/docs/ page)
 security:
   - bearerAuth: []
 tags:

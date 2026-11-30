@@ -25,10 +25,10 @@ info:
 
     Every error is JSON like `{ "error": "screening not found" }`.
 servers:
-  - url: http://localhost:8080/api
-    description: Through the Traefik gateway
   - url: http://localhost:8083
     description: Directly (dev port)
+  - url: http://localhost:8080/api
+    description: Through the Traefik gateway (choose this on the /api/screenings/docs/ page)
 tags:
   - name: screenings
   - name: bookings
@@ -269,6 +269,7 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'movies service unavailable' }
     BookingConflict:
       description: |
         `seat already taken` (with the list `takenSeats`) or
