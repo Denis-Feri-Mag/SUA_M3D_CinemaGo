@@ -1,0 +1,347 @@
+openapi: 3.0.3
+info:
+  title: CinemaGo payments service
+  version: 1.0.0
+  description: |
+    Simulated payments for reservations. No real money is moved.
+
+    ## How to call it
+
+    - **Through the Traefik gateway** (server `http://localhost:8080/api`): every route needs
+      `Authorization: Bearer <token>` from `POST /api/users/login` (Authorize button).
+    - **Directly** (server `http://localhost:8085`): no token needed.
+
+    ## Status
+
+    `pending` (created, can still be changed) -> `paid` (or `failed` when the card is declined, can be paid again)
+    -> `refunded`. A reservation can be paid only once.
+
+    ## Test cards
+
+    A card payment needs `cardNumber` with 16 digits. A number ending in `0000` is declined (402),
+    any other number works. Only the last 4 digits are saved.
+
+    ## Other services
+
+    After a successful payment or refund the service calls `POST {NOTIFICATIONS_URL}/notifications`
+    with `{ userId, title, message }` (3 second timeout). If that fails the payment still works,
+    the answer then has `notificationSent: false`.
+
+    ## Errors
+
+    Every error is JSON like `{ "error": "payment not found" }`.
+servers:
+  - url: http://localhost:8080/api
+    description: Through the Traefik gateway
+  - url: http://localhost:8085
+    description: Directly (dev port)
+security:
+  - bearerAuth: []
+tags:
+  - name: payments
+  - name: health
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Health check
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: The service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+  /payments:
+    get:
+      tags: [payments]
+      summary: List payments, newest first
+      operationId: listPayments
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/Status' }
+        - name: userId
+          in: query
+          description: Only payments of this user
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of payments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [payments]
+      summary: Create a pending payment for a reservation
+      operationId: createPayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentCreate' }
+      responses:
+        '201':
+          description: Created with status `pending`
+          headers:
+            Location:
+              description: Path of the new payment, like /payments/7
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409':
+          description: '`reservation already paid`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /payments/reservation/{reservationId}:
+    parameters:
+      - $ref: '#/components/parameters/ReservationId'
+    get:
+      tags: [payments]
+      summary: All payments of one reservation
+      operationId: getReservationPayments
+      responses:
+        '200':
+          description: The payments, oldest first (empty list if there are none)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservationId: { type: integer, example: 12 }
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    delete:
+      tags: [payments]
+      summary: Delete the pending and failed payments of a reservation
+      description: Paid and refunded payments stay.
+      operationId: deleteReservationPayments
+      responses:
+        '200':
+          description: How many payments were deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservationId: { type: integer, example: 12 }
+                  deleted: { type: integer, example: 2 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /payments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    get:
+      tags: [payments]
+      summary: Get one payment
+      operationId: getPayment
+      responses:
+        '200':
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [payments]
+      summary: Change amount and method of a pending payment
+      operationId: updatePayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentUpdate' }
+      responses:
+        '200':
+          description: The changed payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`only pending payments can be changed`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [payments]
+      summary: Delete a pending or failed payment
+      operationId: deletePayment
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`only pending or failed payments can be deleted`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /payments/{id}/pay:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    put:
+      tags: [payments]
+      summary: Pay a pending or failed payment (simulated)
+      description: |
+        Card payments need `cardNumber` (16 digits), PayPal payments need no body fields.
+        A card ending in `0000` is declined: the payment becomes `failed` and the answer is 402.
+      operationId: payPayment
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayRequest' }
+      responses:
+        '200':
+          description: Paid, the notification was sent if `notificationSent` is true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentWithNotification' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '402':
+          description: '`payment declined`, the payment is now `failed`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string, example: payment declined }
+                  payment: { $ref: '#/components/schemas/Payment' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`only pending or failed payments can be paid` or `reservation already paid`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /payments/{id}/refund:
+    parameters:
+      - $ref: '#/components/parameters/PaymentId'
+    post:
+      tags: [payments]
+      summary: Refund a paid payment
+      operationId: refundPayment
+      responses:
+        '200':
+          description: Refunded, the notification was sent if `notificationSent` is true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentWithNotification' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`only paid payments can be refunded`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Only needed through the gateway
+  parameters:
+    PaymentId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, maximum: 2147483647 }
+    ReservationId:
+      name: reservationId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1, maximum: 2147483647 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  responses:
+    BadRequest:
+      description: Bad path, query or body value, or invalid JSON
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'amount must be a number above 0 with at most 2 decimals' }
+    NotFound:
+      description: '`payment not found`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: 'payment not found' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, example: payment not found }
+    Status:
+      type: string
+      enum: [pending, paid, failed, refunded]
+    Method:
+      type: string
+      enum: [card, paypal]
+    Payment:
+      type: object
+      properties:
+        id: { type: integer, example: 7 }
+        reservationId: { type: integer, example: 12 }
+        userId: { type: string, format: uuid, example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e }
+        amount: { type: number, example: 17 }
+        method: { $ref: '#/components/schemas/Method' }
+        status: { $ref: '#/components/schemas/Status' }
+        cardLast4: { type: string, nullable: true, example: '1111' }
+        createdAt: { type: string, format: date-time }
+        paidAt: { type: string, format: date-time, nullable: true }
+    PaymentWithNotification:
+      allOf:
+        - $ref: '#/components/schemas/Payment'
+        - type: object
+          properties:
+            notificationSent: { type: boolean, example: true }
+    PaymentPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Payment' }
+        page: { type: integer, example: 1 }
+        pageSize: { type: integer, example: 20 }
+        total: { type: integer, example: 1 }
+    PaymentUpdate:
+      type: object
+      required: [amount, method]
+      properties:
+        amount: { type: number, exclusiveMinimum: true, minimum: 0, maximum: 999999.99, multipleOf: 0.01, example: 17 }
+        method: { $ref: '#/components/schemas/Method' }
+    PaymentCreate:
+      allOf:
+        - type: object
+          required: [reservationId, userId]
+          properties:
+            reservationId: { type: integer, minimum: 1, example: 12 }
+            userId: { type: string, format: uuid, example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e }
+        - $ref: '#/components/schemas/PaymentUpdate'
+    PayRequest:
+      type: object
+      properties:
+        cardNumber:
+          type: string
+          pattern: '^[0-9]{16}$'
+          description: Needed for card payments. Ending in 0000 = declined.
+          example: '4111111111111111'
