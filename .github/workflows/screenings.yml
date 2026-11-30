@@ -1,0 +1,70 @@
+name: screenings service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/screenings/**"
+      - ".github/workflows/screenings.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/screenings/**"
+      - ".github/workflows/screenings.yml"
+
+defaults:
+  run:
+    working-directory: backend/screenings
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: m3d_screenings
+          POSTGRES_PASSWORD: changeme
+          POSTGRES_DB: m3d_screenings
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U m3d_screenings -d m3d_screenings"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PORT: 8083
+      DB_URL: postgres://m3d_screenings:changeme@localhost:5432/m3d_screenings
+      # Not called on start, only needed because the service checks that it is set
+      MOVIES_URL: http://localhost:8082
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/screenings/package-lock.json
+      - run: npm ci
+
+      - name: Check syntax
+        run: for file in $(find src -name '*.js'); do node --check "$file"; done
+
+      # The service creates its tables on start, so a working /health also means the SQL is fine
+      - name: Start the service and check health and docs
+        run: |
+          node src/server.js > service.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            curl -sf http://localhost:8083/health && break
+            sleep 1
+          done
+          curl -sf http://localhost:8083/health
+          curl -sf http://localhost:8083/openapi.json > /dev/null
+          curl -sf http://localhost:8083/openapi.yaml > /dev/null
+
+      - name: Service log
+        if: always()
+        run: cat service.log || true
+
+      - name: Build the Docker image
+        run: docker build -t screenings .
