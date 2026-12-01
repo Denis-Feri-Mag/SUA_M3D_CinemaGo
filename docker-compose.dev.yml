@@ -40,18 +40,18 @@ services:
     networks:
       - dev
 
-  # movies:
-  #   ports:
-  #     - "8082:8080"
-  #   networks:
-  #     - dev
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  # movies-db:
-  #   ports:
-  #     - "5433:5432"
-  #   networks:
-  #     - dev
+  movies:
+    ports:
+      - "8082:8080"
+    networks:
+      - dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  movies-db:
+    ports:
+      - "5433:5432"
+    networks:
+      - dev
 
   screenings:
     ports:

@@ -37,9 +37,9 @@ create_env_file() {
   fi
 }
 
-# Enabled services without databases, caches, traefik and info
+# Enabled services without databases, caches, traefik, info and the frontend
 list_services() {
-  $compose config --services 2>/dev/null | grep -v -e '-db$' -e '-cache$' -e '^traefik$' -e '^info$' | sort
+  $compose config --services 2>/dev/null | grep -v -e '-db$' -e '-cache$' -e '^traefik$' -e '^info$' -e '^frontend$' | sort
 }
 
 # Traefik routes to services running on this machine (read by Traefik from the traefik folder)
