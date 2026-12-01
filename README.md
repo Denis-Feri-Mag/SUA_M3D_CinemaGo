@@ -6,6 +6,8 @@
 [![reviews service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reviews.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reviews.yml)
 [![screenings service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/screenings.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/screenings.yml)
 [![payments service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/payments.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/payments.yml)
+[![movies service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/movies.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/movies.yml)
+[![frontend service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/frontend.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/frontend.yml)
 
 Cinema ticket booking app made of microservices, for the SUA course at FERI.
 Users can browse movies, see screenings, book seats, pay (simulated) and leave reviews.
@@ -14,7 +16,7 @@ Users can browse movies, see screenings, book seats, pay (simulated) and leave r
 
 1. Run `.\dev.ps1` on Windows or `./dev.sh` on Mac/Linux. It opens a menu, runs the option you pick and exits. It copies `.env.example` to `.env` if needed
 2. Choose `1` to start everything in Docker, or `2` to run some services locally (see below)
-3. When everything is up, the `info` container prints a table with the gateway, Swagger and direct URL of every service and the database ports. Open the gateway on http://localhost:8080 (frontend port TBD)
+3. When everything is up, the `info` container prints a table with the gateway, Swagger and direct URL of every service and the database ports. Open the gateway on http://localhost:8080 (the frontend)
 
 To see the table again: `docker compose -f docker-compose.yml -f docker-compose.dev.yml logs --no-log-prefix info`.
 
@@ -33,13 +35,13 @@ Your service reaches the others and its database on `localhost` with their dev p
 | Service                | Folder                | Framework      | Port | Owner    | Git user      |
 |------------------------|-----------------------|----------------|------|----------|---------------|
 | users                  | backend/users         | Rust (axum)    | 8081 | Denis    | Default_Denys |
-| movies                 | backend/movies        | TBD            | 8082 | Marija   | TBD           |
+| movies                 | backend/movies        | ASP.NET Core   | 8082 | Marija   | makib00       |
 | screenings             | backend/screenings    | Node (Express) | 8083 | Matea    | mbojarovska6  |
 | reservations           | backend/reservations  | Rust (axum)    | 8084 | Denis    | Default_Denys |
 | payments               | backend/payments      | Node (Express) | 8085 | Matea    | mbojarovska6  |
 | reviews                | backend/reviews       | Node (Express) | 8086 | Mila     | mb30942       |
 | notifications          | backend/notifications | Node (Express) | 8087 | Mila     | mb30942       |
-| frontend               | frontend              | TBD            | TBD  | Marija   | TBD           |
+| frontend               | frontend              | React (Vite)   | 8080 | Marija   | makib00       |
 | gateway, docs, compose |                       | Traefik v3     |      | everyone | everyone      |
 
 More info is in [docs/CONVENTIONS.md](docs/CONVENTIONS.md) and in each service's own README.

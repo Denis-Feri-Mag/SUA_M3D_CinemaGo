@@ -17,10 +17,14 @@ Example POST/PUT body:
 {"title":"Interstellar","genre":"Science fiction","duration":169,"description":"A journey beyond Earth.","posterUrl":null}
 ```
 
-Lists use `{items,page,pageSize,total}`. Invalid input returns 400 with `{"error":"..."}`. Missing movies return 404. Mutations require the admin role passed by Traefik (`X-User-Id`, `X-User-Role`); use the gateway in normal operation. Direct access is for trusted local development only. No other service database is accessed.
+Lists use `{items,page,pageSize,total}`. Invalid input returns 400 with `{"error":"..."}`. Missing movies return 404. Mutations need the admin role that Traefik passes on in `X-User-Id` and `X-User-Role`.
 
-Gateway: http://localhost:8080/api/movies. Swagger: http://localhost:8080/api/movies/docs/. Use the Traefik server in Swagger and authorize with an admin JWT from `/api/users/login`.
+Gateway: http://localhost:8080/api/movies. Swagger: http://localhost:8080/api/movies/docs/. In Swagger use the Traefik server and authorize with an admin token from `/api/users/login`.
 
-Run from the root with `docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.marija.yml up -d --build` (see frontend README). Locally copy `.env.example` to `.env`, start the movies database and run `dotnet run` with .NET 10 SDK. The supplied development overlay publishes the service on loopback port 8082 and the database on loopback port 5433. For a local process, start only movies-db and then run dotnet run (do not simultaneously run the movies container on the same port). Do not expose direct service ports outside trusted development.
+## Run
 
-`Program.cs` configures HTTP, Swagger, validation and routes. `MovieRepository.cs` implements the parameterized SQL CRUD operations. `DB_URL` and `PORT` come from environment variables. `REVIEWS_URL` is reserved for optional rating enrichment; reviews are fetched directly by the frontend.
+Run `.\dev.ps1` on Windows or `./dev.sh` on Mac/Linux and choose `1` to start everything. The service is on port 8082 and its database on 5433.
+
+To run it on your machine, choose `2` and pick `movies`, copy `.env.example` to `.env` and run `dotnet run` (.NET 10 SDK). `smoke-test.ps1` checks health and the CRUD calls through the gateway with an admin login.
+
+`Program.cs` has the setup, validation and routes. `MovieRepository.cs` has the SQL (parameterized). `DB_URL` and `PORT` come from environment variables.
