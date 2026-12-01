@@ -79,10 +79,10 @@ function New-EnvFile {
     }
 }
 
-# Enabled services without databases, caches, traefik and info
+# Enabled services without databases, caches, traefik, info and the frontend
 function Get-Services {
     $allServices = docker @compose config --services 2>$null
-    return @($allServices | Where-Object { $_ -notlike "*-db" -and $_ -notlike "*-cache" -and $_ -ne "traefik" -and $_ -ne "info" } | Sort-Object)
+    return @($allServices | Where-Object { $_ -notlike "*-db" -and $_ -notlike "*-cache" -and $_ -ne "traefik" -and $_ -ne "info" -and $_ -ne "frontend" } | Sort-Object)
 }
 
 function Start-WithLocalServices {
