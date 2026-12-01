@@ -41,7 +41,7 @@ function Write-LocalRoutes($localServices) {
         if ($publicRule) {
             $routers += "    $name-local-public:", "      rule: ""$publicRule""", "      middlewares: [strip-api]", "      service: $name-local"
         }
-        $routers += "    $name-local-docs:", "      rule: ""Path(``/api/$name/health``) || PathPrefix(``/api/$name/docs``) || Path(``/api/$name/openapi.json``)""", "      middlewares: [$name-local-strip]", "      service: $name-local"
+        $routers += "    $name-local-docs:", "      rule: ""Path(``/api/$name/health``) || PathPrefix(``/api/$name/docs``) || Path(``/api/$name/openapi.json``) || Path(``/api/$name/openapi.yaml``)""", "      middlewares: [$name-local-strip]", "      service: $name-local"
         $middlewares += "    $name-local-strip:", "      stripPrefix:", "        prefixes: [/api/$name]"
         $services += "    $name-local:", "      loadBalancer:", "        servers:", "          - url: http://host.docker.internal:$port"
     }

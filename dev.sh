@@ -54,7 +54,7 @@ write_local_routes() {
     if [ -n "$rule" ]; then
       routers+=$(printf '\n    %s-local-public:\n      rule: "%s"\n      middlewares: [strip-api]\n      service: %s-local' "$name" "$rule" "$name")
     fi
-    routers+=$(printf '\n    %s-local-docs:\n      rule: "Path(`/api/%s/health`) || PathPrefix(`/api/%s/docs`) || Path(`/api/%s/openapi.json`)"\n      middlewares: [%s-local-strip]\n      service: %s-local' "$name" "$name" "$name" "$name" "$name" "$name")
+    routers+=$(printf '\n    %s-local-docs:\n      rule: "Path(`/api/%s/health`) || PathPrefix(`/api/%s/docs`) || Path(`/api/%s/openapi.json`) || Path(`/api/%s/openapi.yaml`)"\n      middlewares: [%s-local-strip]\n      service: %s-local' "$name" "$name" "$name" "$name" "$name" "$name" "$name")
     middlewares+=$(printf '\n    %s-local-strip:\n      stripPrefix:\n        prefixes: [/api/%s]' "$name" "$name")
     services+=$(printf '\n    %s-local:\n      loadBalancer:\n        servers:\n          - url: http://host.docker.internal:%s' "$name" "$port")
   done
