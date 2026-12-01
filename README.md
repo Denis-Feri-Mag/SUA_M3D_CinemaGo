@@ -4,6 +4,8 @@
 [![reservations service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reservations.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reservations.yml)
 [![notifications service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/notifications.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/notifications.yml)
 [![reviews service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reviews.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/reviews.yml)
+[![screenings service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/screenings.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/screenings.yml)
+[![payments service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/payments.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/payments.yml)
 
 Cinema ticket booking app made of microservices, for the SUA course at FERI.
 Users can browse movies, see screenings, book seats, pay (simulated) and leave reviews.
@@ -28,17 +30,17 @@ Your service reaches the others and its database on `localhost` with their dev p
 
 ## Services
 
-| Service                | Folder                | Framework   | Port | Owner    | Git user |
-|------------------------|-----------------------|-------------|------|----------|----------|
-| users                  | backend/users         | Rust (axum) | 8081 | Denis    | TBD      |
-| movies                 | backend/movies        | TBD         | 8082 | Marija   | TBD      |
-| screenings             | backend/screenings    | TBD         | 8083 | Matea    | TBD      |
-| reservations           | backend/reservations  | Rust (axum) | 8084 | Denis    | TBD      |
-| payments               | backend/payments      | TBD         | 8085 | Matea    | TBD      |
-| reviews                | backend/reviews       | Node (Express) | 8086 | Mila  | TBD      |
-| notifications          | backend/notifications | Node (Express) | 8087 | Mila  | TBD      |
-| frontend               | frontend              | TBD         | TBD  | Marija   | TBD      |
-| gateway, docs, compose |                       | Traefik v3  |      | everyone | everyone |
+| Service                | Folder                | Framework      | Port | Owner    | Git user      |
+|------------------------|-----------------------|----------------|------|----------|---------------|
+| users                  | backend/users         | Rust (axum)    | 8081 | Denis    | Default_Denys |
+| movies                 | backend/movies        | TBD            | 8082 | Marija   | TBD           |
+| screenings             | backend/screenings    | Node (Express) | 8083 | Matea    | mbojarovska6  |
+| reservations           | backend/reservations  | Rust (axum)    | 8084 | Denis    | Default_Denys |
+| payments               | backend/payments      | Node (Express) | 8085 | Matea    | mbojarovska6  |
+| reviews                | backend/reviews       | Node (Express) | 8086 | Mila     | mb30942       |
+| notifications          | backend/notifications | Node (Express) | 8087 | Mila     | mb30942       |
+| frontend               | frontend              | TBD            | TBD  | Marija   | TBD           |
+| gateway, docs, compose |                       | Traefik v3     |      | everyone | everyone      |
 
 More info is in [docs/CONVENTIONS.md](docs/CONVENTIONS.md) and in each service's own README.
 
