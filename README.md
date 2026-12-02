@@ -30,6 +30,12 @@ Quick commands without the menu: `up`, `down`, `logs [service]`, `reset` (also d
 
 Your service reaches the others and its database on `localhost` with their dev ports. The containers reach your service on `host.docker.internal:<port>`, the menu sets this up. See "Running locally" in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
+## Architecture
+
+![CinemaGo architecture](docs/architecture.svg)
+
+All requests go through the Traefik gateway. It checks the token with the users service and then sends the request to the right service. Every service has its own Postgres database.
+
 ## Services
 
 | Service                | Folder                | Framework      | Port | Owner    | Git user      |

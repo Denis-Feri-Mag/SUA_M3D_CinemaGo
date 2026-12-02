@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="740" viewBox="0 0 2000 740">
+<rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="1000.0" y="36.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="26" font-weight="bold" text-anchor="middle">CinemaGo service structure</text>
+<rect x="865.0" y="44.0" width="270.0" height="88.0" rx="14" ry="14" fill="#FAFAFA" stroke="#CCCCCC" stroke-width="1.5"/>
+<text x="879.0" y="62.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">Client</text>
+<rect x="885.0" y="72.0" width="230.0" height="52.0" rx="10" ry="10" fill="#F5F5F5" stroke="#616161" stroke-width="1.5"/>
+<text x="1000.0" y="92.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1000.0" dy="0" font-size="13" font-weight="bold" fill="#222222">Browser</tspan><tspan x="1000.0" dy="16" font-size="10" font-weight="normal" fill="#444444">http://localhost:8080</tspan></text>
+<rect x="730.0" y="168.0" width="540.0" height="112.0" rx="14" ry="14" fill="#F3FBFA" stroke="#80CBC4" stroke-width="1.5"/>
+<text x="744.0" y="186.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">Gateway</text>
+<rect x="750.0" y="196.0" width="500.0" height="72.0" rx="10" ry="10" fill="#E0F2F1" stroke="#00695C" stroke-width="1.5"/>
+<text x="1000.0" y="218.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1000.0" dy="0" font-size="13" font-weight="bold" fill="#222222">Traefik  API gateway  (:8080)</tspan><tspan x="1000.0" dy="15" font-size="10" font-weight="normal" fill="#444444">auth@file (forward auth via users /auth/verify)</tspan><tspan x="1000.0" dy="15" font-size="10" font-weight="normal" fill="#444444">strip-api (strips the /api prefix)</tspan></text>
+<rect x="1430.0" y="168.0" width="210.0" height="112.0" rx="14" ry="14" fill="#F5FAFF" stroke="#90CAF9" stroke-width="1.5"/>
+<text x="1444.0" y="186.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">Frontend</text>
+<rect x="1450.0" y="196.0" width="170.0" height="72.0" rx="10" ry="10" fill="#E3F2FD" stroke="#1565C0" stroke-width="1.5"/>
+<text x="1535.0" y="226.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1535.0" dy="0" font-size="13" font-weight="bold" fill="#222222">frontend</tspan><tspan x="1535.0" dy="16" font-size="10" font-weight="normal" fill="#444444">React + Vite, nginx</tspan></text>
+<rect x="53.0" y="376.0" width="1894.0" height="238.0" rx="16" ry="16" fill="#F4F6F8" stroke="#78909C" stroke-width="1.7"/>
+<text x="67.0" y="394.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">Backend services</text>
+<rect x="77.0" y="402.0" width="250.0" height="196.0" rx="12" ry="12" fill="#F7F7F7" stroke="#BDBDBD" stroke-width="1.3"/>
+<text x="91.0" y="420.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">users</text>
+<rect x="134.0" y="432.0" width="136.0" height="56.0" rx="10" ry="10" fill="#FCE8DC" stroke="#C05621" stroke-width="1.5"/>
+<text x="202.0" y="454.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="202.0" dy="0" font-size="13" font-weight="bold" fill="#222222">users</tspan><tspan x="202.0" dy="16" font-size="10" font-weight="normal" fill="#444444">Rust / Axum</tspan></text>
+<path d="M 202.0,535.0 L 202.0,575.0 A 56.0,11.0 0 0 0 314.0,575.0 L 314.0,535.0 A 56.0,11.0 0 0 0 202.0,535.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<ellipse cx="258.0" cy="535.0" rx="56.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<text x="258.0" y="557.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="258.0" dy="0" font-size="10" font-weight="bold" fill="#222222">users-db</tspan><tspan x="258.0" dy="13" font-size="8" font-weight="normal" fill="#444444">PostgreSQL 16</tspan></text>
+<rect x="437.0" y="402.0" width="156.0" height="196.0" rx="12" ry="12" fill="#F7F7F7" stroke="#BDBDBD" stroke-width="1.3"/>
+<text x="451.0" y="420.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">notifications</text>
+<rect x="447.0" y="432.0" width="136.0" height="56.0" rx="10" ry="10" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.5"/>
+<text x="515.0" y="454.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="515.0" dy="0" font-size="13" font-weight="bold" fill="#222222">notifications</tspan><tspan x="515.0" dy="16" font-size="10" font-weight="normal" fill="#444444">Node.js / Express</tspan></text>
+<path d="M 459.0,535.0 L 459.0,575.0 A 56.0,11.0 0 0 0 571.0,575.0 L 571.0,535.0 A 56.0,11.0 0 0 0 459.0,535.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<ellipse cx="515.0" cy="535.0" rx="56.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<text x="515.0" y="557.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="515.0" dy="0" font-size="10" font-weight="bold" fill="#222222">notifications-db</tspan><tspan x="515.0" dy="13" font-size="8" font-weight="normal" fill="#444444">PostgreSQL 16</tspan></text>
+<rect x="703.0" y="402.0" width="156.0" height="196.0" rx="12" ry="12" fill="#F7F7F7" stroke="#BDBDBD" stroke-width="1.3"/>
+<text x="717.0" y="420.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">payments</text>
+<rect x="713.0" y="432.0" width="136.0" height="56.0" rx="10" ry="10" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.5"/>
+<text x="781.0" y="454.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="781.0" dy="0" font-size="13" font-weight="bold" fill="#222222">payments</tspan><tspan x="781.0" dy="16" font-size="10" font-weight="normal" fill="#444444">Node.js / Express</tspan></text>
+<path d="M 725.0,535.0 L 725.0,575.0 A 56.0,11.0 0 0 0 837.0,575.0 L 837.0,535.0 A 56.0,11.0 0 0 0 725.0,535.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<ellipse cx="781.0" cy="535.0" rx="56.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<text x="781.0" y="557.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="781.0" dy="0" font-size="10" font-weight="bold" fill="#222222">payments-db</tspan><tspan x="781.0" dy="13" font-size="8" font-weight="normal" fill="#444444">PostgreSQL 16</tspan></text>
+<rect x="969.0" y="402.0" width="156.0" height="196.0" rx="12" ry="12" fill="#F7F7F7" stroke="#BDBDBD" stroke-width="1.3"/>
+<text x="983.0" y="420.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">reservations</text>
+<rect x="979.0" y="432.0" width="136.0" height="56.0" rx="10" ry="10" fill="#FCE8DC" stroke="#C05621" stroke-width="1.5"/>
+<text x="1047.0" y="454.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1047.0" dy="0" font-size="13" font-weight="bold" fill="#222222">reservations</tspan><tspan x="1047.0" dy="16" font-size="10" font-weight="normal" fill="#444444">Rust / Axum</tspan></text>
+<path d="M 991.0,535.0 L 991.0,575.0 A 56.0,11.0 0 0 0 1103.0,575.0 L 1103.0,535.0 A 56.0,11.0 0 0 0 991.0,535.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<ellipse cx="1047.0" cy="535.0" rx="56.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<text x="1047.0" y="557.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1047.0" dy="0" font-size="10" font-weight="bold" fill="#222222">reservations-db</tspan><tspan x="1047.0" dy="13" font-size="8" font-weight="normal" fill="#444444">PostgreSQL 16</tspan></text>
+<rect x="1235.0" y="402.0" width="156.0" height="196.0" rx="12" ry="12" fill="#F7F7F7" stroke="#BDBDBD" stroke-width="1.3"/>
+<text x="1249.0" y="420.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">screenings</text>
+<rect x="1245.0" y="432.0" width="136.0" height="56.0" rx="10" ry="10" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.5"/>
+<text x="1313.0" y="454.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1313.0" dy="0" font-size="13" font-weight="bold" fill="#222222">screenings</tspan><tspan x="1313.0" dy="16" font-size="10" font-weight="normal" fill="#444444">Node.js / Express</tspan></text>
+<path d="M 1257.0,535.0 L 1257.0,575.0 A 56.0,11.0 0 0 0 1369.0,575.0 L 1369.0,535.0 A 56.0,11.0 0 0 0 1257.0,535.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<ellipse cx="1313.0" cy="535.0" rx="56.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<text x="1313.0" y="557.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1313.0" dy="0" font-size="10" font-weight="bold" fill="#222222">screenings-db</tspan><tspan x="1313.0" dy="13" font-size="8" font-weight="normal" fill="#444444">PostgreSQL 16</tspan></text>
+<rect x="1501.0" y="402.0" width="156.0" height="196.0" rx="12" ry="12" fill="#F7F7F7" stroke="#BDBDBD" stroke-width="1.3"/>
+<text x="1515.0" y="420.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">movies</text>
+<rect x="1511.0" y="432.0" width="136.0" height="56.0" rx="10" ry="10" fill="#EDE7F6" stroke="#5E35B1" stroke-width="1.5"/>
+<text x="1579.0" y="454.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1579.0" dy="0" font-size="13" font-weight="bold" fill="#222222">movies</tspan><tspan x="1579.0" dy="16" font-size="10" font-weight="normal" fill="#444444">ASP.NET Core .NET 10</tspan></text>
+<path d="M 1523.0,535.0 L 1523.0,575.0 A 56.0,11.0 0 0 0 1635.0,575.0 L 1635.0,535.0 A 56.0,11.0 0 0 0 1523.0,535.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<ellipse cx="1579.0" cy="535.0" rx="56.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<text x="1579.0" y="557.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1579.0" dy="0" font-size="10" font-weight="bold" fill="#222222">movies-db</tspan><tspan x="1579.0" dy="13" font-size="8" font-weight="normal" fill="#444444">PostgreSQL 16</tspan></text>
+<rect x="1767.0" y="402.0" width="156.0" height="196.0" rx="12" ry="12" fill="#F7F7F7" stroke="#BDBDBD" stroke-width="1.3"/>
+<text x="1781.0" y="420.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">reviews</text>
+<rect x="1777.0" y="432.0" width="136.0" height="56.0" rx="10" ry="10" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.5"/>
+<text x="1845.0" y="454.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1845.0" dy="0" font-size="13" font-weight="bold" fill="#222222">reviews</tspan><tspan x="1845.0" dy="16" font-size="10" font-weight="normal" fill="#444444">Node.js / Express</tspan></text>
+<path d="M 1789.0,535.0 L 1789.0,575.0 A 56.0,11.0 0 0 0 1901.0,575.0 L 1901.0,535.0 A 56.0,11.0 0 0 0 1789.0,535.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<ellipse cx="1845.0" cy="535.0" rx="56.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.4"/>
+<text x="1845.0" y="557.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="1845.0" dy="0" font-size="10" font-weight="bold" fill="#222222">reviews-db</tspan><tspan x="1845.0" dy="13" font-size="8" font-weight="normal" fill="#444444">PostgreSQL 16</tspan></text>
+<rect x="90.0" y="531.0" width="100.0" height="48.0" rx="8" ry="8" fill="#FFEBEE" stroke="#C62828" stroke-width="1.4"/>
+<text x="140.0" y="549.0" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" fill="#222222"><tspan x="140.0" dy="0" font-size="10" font-weight="bold" fill="#222222">users-cache</tspan><tspan x="140.0" dy="13" font-size="8" font-weight="normal" fill="#444444">Valkey 8</tspan></text>
+<marker id="m333333" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 1.2 L 10 5 L 0 8.8 Z" fill="#333333"/></marker>
+<polyline points="1000.0,124.0 1000.0,196.0" fill="none" stroke="#333333" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m333333)"/>
+<text x="1056.0" y="164.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="start" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">HTTP :8080</text>
+<text x="1056.0" y="164.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="start" fill="#333333">HTTP :8080</text>
+<marker id="m1565c0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 1.2 L 10 5 L 0 8.8 Z" fill="#1565C0"/></marker>
+<polyline points="1250.0,232.0 1450.0,232.0" fill="none" stroke="#1565C0" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m1565c0)"/>
+<text x="1350.0" y="220.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="middle" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">/  (everything except /api)</text>
+<text x="1350.0" y="220.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="middle" fill="#1565C0">/  (everything except /api)</text>
+<polyline points="1000.0,268.0 1000.0,376.0" fill="none" stroke="#333333" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m333333)"/>
+<text x="1070.0" y="326.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="start" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">/api/&lt;service&gt;</text>
+<text x="1070.0" y="326.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="start" fill="#333333">/api/&lt;service&gt;</text>
+<marker id="mc05621" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 1.2 L 10 5 L 0 8.8 Z" fill="#C05621"/></marker>
+<polyline points="1000.0,268.0 1000.0,308.0 202.0,308.0 202.0,402.0" fill="none" stroke="#C05621" stroke-width="1.4" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#mc05621)"/>
+<text x="601.0" y="298.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="middle" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">forward auth  /auth/verify</text>
+<text x="601.0" y="298.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="middle" fill="#C05621">forward auth  /auth/verify</text>
+<polyline points="202.0,488.0 202.0,506.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt"/>
+<marker id="mc62828" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 1.2 L 10 5 L 0 8.8 Z" fill="#C62828"/></marker>
+<polyline points="202.0,488.0 202.0,506.0 140.0,506.0 140.0,531.0" fill="none" stroke="#C62828" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#mc62828)"/>
+<marker id="m5a6a75" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 1.2 L 10 5 L 0 8.8 Z" fill="#5A6A75"/></marker>
+<polyline points="202.0,488.0 202.0,506.0 258.0,506.0 258.0,524.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m5a6a75)"/>
+<polyline points="515.0,488.0 515.0,524.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m5a6a75)"/>
+<polyline points="781.0,488.0 781.0,524.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m5a6a75)"/>
+<polyline points="1047.0,488.0 1047.0,524.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m5a6a75)"/>
+<polyline points="1313.0,488.0 1313.0,524.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m5a6a75)"/>
+<polyline points="1579.0,488.0 1579.0,524.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m5a6a75)"/>
+<polyline points="1845.0,488.0 1845.0,524.0" fill="none" stroke="#5A6A75" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="butt" marker-end="url(#m5a6a75)"/>
+<rect x="53.0" y="638.0" width="1894.0" height="64.0" rx="14" ry="14" fill="#FFFFFF" stroke="#CCCCCC" stroke-width="1.3"/>
+<text x="67.0" y="656.0" fill="#444444" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start">Legend</text>
+<rect x="81.0" y="664.0" width="36.0" height="26.0" rx="6" ry="6" fill="#FCE8DC" stroke="#C05621" stroke-width="1.2"/>
+<text x="125.0" y="681.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="normal" text-anchor="start">Rust / Axum</text>
+<rect x="343.6" y="664.0" width="36.0" height="26.0" rx="6" ry="6" fill="#EDE7F6" stroke="#5E35B1" stroke-width="1.2"/>
+<text x="387.6" y="681.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="normal" text-anchor="start">ASP.NET Core</text>
+<rect x="606.1" y="664.0" width="36.0" height="26.0" rx="6" ry="6" fill="#E6F4EA" stroke="#2E7D32" stroke-width="1.2"/>
+<text x="650.1" y="681.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="normal" text-anchor="start">Node.js / Express</text>
+<rect x="868.7" y="664.0" width="36.0" height="26.0" rx="6" ry="6" fill="#E3F2FD" stroke="#1565C0" stroke-width="1.2"/>
+<text x="912.7" y="681.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="normal" text-anchor="start">React + Vite / nginx</text>
+<rect x="1131.3" y="664.0" width="36.0" height="26.0" rx="6" ry="6" fill="#E0F2F1" stroke="#00695C" stroke-width="1.2"/>
+<text x="1175.3" y="681.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="normal" text-anchor="start">Traefik</text>
+<path d="M 1393.9,675.0 L 1393.9,679.0 A 18.0,11.0 0 0 0 1429.9,679.0 L 1429.9,675.0 A 18.0,11.0 0 0 0 1393.9,675.0 Z" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.2"/>
+<ellipse cx="1411.9" cy="675.0" rx="18.0" ry="11.0" fill="#E3EAF1" stroke="#2F5D7C" stroke-width="1.2"/>
+<text x="1437.9" y="681.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="normal" text-anchor="start">PostgreSQL</text>
+<rect x="1656.4" y="664.0" width="36.0" height="26.0" rx="6" ry="6" fill="#FFEBEE" stroke="#C62828" stroke-width="1.2"/>
+<text x="1700.4" y="681.0" fill="#222222" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="normal" text-anchor="start">Valkey cache</text>
+</svg>
