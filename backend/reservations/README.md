@@ -50,6 +50,7 @@ so two requests at the same time cannot both change it (for example remove the l
 | PORT           | Port the service listens on (default 8080)                 |
 | DB_URL         | Postgres connection string for m3d_reservations (required) |
 | SCREENINGS_URL | Base URL of the screenings service                         |
+| NOTIFICATIONS_URL | Base URL of the notifications service                   |
 | RUST_LOG       | Log level (default `info,sqlx=warn`)                       |
 | TEST_DB_URL    | Only for the ignored database tests, see Tests             |
 
@@ -105,6 +106,10 @@ A bad value returns 400, for example `{ "error": "seats: must have 1 to 10 seats
 Before booking the service calls `GET {SCREENINGS_URL}/screenings/{id}`.
 If screenings answers 404 the reservation returns 404 `screening not found`.
 If screenings is not running, it only logs a warning and the booking still works.
+
+After a reservation is created, paid or cancelled the service calls `POST {NOTIFICATIONS_URL}/notifications` with `{ userId, type, message }`.
+The type is `reservation_created`, `reservation_paid` or `reservation_cancelled`.
+If notifications is not running, it only logs a warning and the request still works.
 
 ## Tests
 

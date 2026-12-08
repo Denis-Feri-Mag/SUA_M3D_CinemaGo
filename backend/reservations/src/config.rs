@@ -5,6 +5,7 @@ pub struct Config {
     pub port: String,
     pub database_url: String,
     pub screenings_url: String,
+    pub notifications_url: String,
 }
 
 impl Config {
@@ -16,6 +17,8 @@ impl Config {
             database_url: env::var("DB_URL").expect("DB_URL is not set"),
             screenings_url: env::var("SCREENINGS_URL")
                 .unwrap_or("http://screenings:8080".to_string()),
+            notifications_url: env::var("NOTIFICATIONS_URL")
+                .unwrap_or("http://notifications:8080".to_string()),
         }
     }
 }

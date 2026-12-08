@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use validator::Validate;
 
 use crate::auth::current_user::CurrentUser;
-use crate::clients::screenings;
+use crate::clients::{notifications, screenings};
 use crate::db::reservation_repository;
 use crate::errors::ApiError;
 use crate::models::requests::{CreateReservationRequest, UpdateReservationRequest};
@@ -96,6 +96,13 @@ pub async fn create_reservation(
     .await?;
     transaction.commit().await?;
 
+    notifications::send_reservation_message(
+        state,
+        reservation.user_id,
+        "reservation_created",
+        "Your reservation was created, please pay to confirm it",
+    )
+    .await;
     with_seats(state, &reservation).await
 }
 
@@ -139,6 +146,14 @@ pub async fn pay_reservation(
         .await?
         .ok_or_else(|| ApiError::conflict("only pending reservations can be paid"))?;
     transaction.commit().await?;
+
+    notifications::send_reservation_message(
+        state,
+        reservation.user_id,
+        "reservation_paid",
+        "Your reservation is confirmed",
+    )
+    .await;
     with_seats(state, &reservation).await
 }
 
@@ -174,7 +189,7 @@ pub async fn cancel_reservation(
     current_user: &CurrentUser,
     reservation_id: i32,
 ) -> Result<(), ApiError> {
-    find_reservation_for_user(state, current_user, reservation_id).await?;
+    let reservation = find_reservation_for_user(state, current_user, reservation_id).await?;
 
     let mut transaction = state.pool.begin().await?;
     reservation_repository::mark_cancelled(&mut transaction, reservation_id)
@@ -182,6 +197,15 @@ pub async fn cancel_reservation(
         .ok_or_else(|| ApiError::conflict("reservation is already cancelled"))?;
     reservation_repository::free_seats(&mut transaction, reservation_id).await?;
     transaction.commit().await?;
+
+    // The message goes to the owner, also when an admin cancels it
+    notifications::send_reservation_message(
+        state,
+        reservation.user_id,
+        "reservation_cancelled",
+        "Your reservation was cancelled",
+    )
+    .await;
     Ok(())
 }
 

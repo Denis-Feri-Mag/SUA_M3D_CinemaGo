@@ -19,6 +19,7 @@ fn test_state(database_url: &str) -> AppState {
         pool: PgPoolOptions::new().connect_lazy(database_url).unwrap(),
         // Nothing listens here, so the screening check only logs a warning
         screenings_url: "http://127.0.0.1:1".to_string(),
+        notifications_url: "http://127.0.0.1:1".to_string(),
         http_client: reqwest::Client::new(),
     }
 }
