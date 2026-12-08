@@ -1,6 +1,6 @@
 // API test for the screenings service. No test framework, only Node itself.
 //
-// Run:  npm test
+// Run:  npm test   (calls send X-User-Id and X-User-Role like Traefik does)
 //   Starts the fake movies service (tests/mock-services.js) and the service itself, then calls every endpoint.
 //   Needs a database: TEST_DB_URL (or DB_URL), default is the dev database on localhost:5434.
 //
@@ -9,6 +9,7 @@
 //   That service must use its own fake movies service (movies 1 to 5 exist, 6 is broken).
 //   The "movies service stopped" test only runs when this script starts the service itself.
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { startMock, UNKNOWN_MOVIE, BROKEN_MOVIE } = require('./mock-services');
@@ -19,8 +20,16 @@ let baseUrl = process.env.BASE_URL;
 let child;
 let mock;
 
-async function call(method, urlPath, body) {
-  const options = { method, headers: {} };
+// Headers of a logged in user, like Traefik sets them after checking the token
+function as(userId, role = 'user') {
+  return { 'X-User-Id': userId, 'X-User-Role': role };
+}
+const ADMIN = as(randomUUID(), 'admin');
+const USER = as(randomUUID());
+
+// Calls are made as an admin unless other headers are given ({} = not logged in)
+async function call(method, urlPath, body, headers = ADMIN) {
+  const options = { method, headers: { ...headers } };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = typeof body === 'string' ? body : JSON.stringify(body);
@@ -128,7 +137,7 @@ test('POST /screenings asks the movies service', async () => {
 });
 
 test('GET /screenings/:id', async () => {
-  const result = await call('GET', `/screenings/${screening.id}`);
+  const result = await call('GET', `/screenings/${screening.id}`, undefined, {});
   expectStatus(result, 200);
   assert.deepEqual(result.body, screening);
   expectError(await call('GET', '/screenings/2147483647'), 404, 'screening not found');
@@ -170,8 +179,32 @@ test('GET /screenings/:id/seats shows the whole hall', async () => {
   expectError(await call('GET', '/screenings/2147483647/seats'), 404, 'screening not found');
 });
 
+test('only an admin can create, change and delete screenings', async () => {
+  const cases = [
+    ['POST', '/screenings', validScreening],
+    ['PUT', `/screenings/${screening.id}`, validScreening],
+    ['DELETE', `/screenings/${screening.id}`, undefined],
+  ];
+  for (const [method, url, body] of cases) {
+    expectError(await call(method, url, body, {}), 401, 'authentication required');
+    expectError(await call(method, url, body, as('not-a-uuid', 'admin')), 401, 'authentication required');
+    expectError(await call(method, url, body, as(randomUUID(), 'boss')), 401, 'authentication required');
+    expectError(await call(method, url, body, { 'X-User-Id': randomUUID() }), 401, 'authentication required');
+    expectError(await call(method, url, body, USER), 403, 'admin required');
+  }
+  assert.equal((await call('GET', `/screenings/${screening.id}`)).body.hall, 'Hall 1', 'nothing changed');
+});
+
+test('booking, changing and freeing seats needs a logged in user', async () => {
+  const url = `/screenings/${small.id}/bookings`;
+  expectError(await call('POST', url, { reservationId: resA, seats: ['A1'] }, {}), 401, 'authentication required');
+  expectError(await call('PUT', `${url}/${resA}`, { seats: ['A1'] }, {}), 401, 'authentication required');
+  expectError(await call('DELETE', `${url}/${resA}`, undefined, {}), 401, 'authentication required');
+  assert.equal((await call('GET', `/screenings/${small.id}/seats`, undefined, {})).body.freeSeats, 6, 'GET needs no user');
+});
+
 test('POST /screenings/:id/bookings books seats', async () => {
-  const result = await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resA, seats: ['B1', 'A2', 'A1'] });
+  const result = await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resA, seats: ['B1', 'A2', 'A1'] }, USER);
   expectStatus(result, 201);
   assert.equal(result.headers.get('location'), `/screenings/${small.id}/bookings/${resA}`);
   assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: ['A1', 'A2', 'B1'] });
@@ -223,7 +256,7 @@ test('GET /screenings/:id/bookings/:reservationId', async () => {
 
 test('PUT /screenings/:id/bookings/:reservationId replaces the seats', async () => {
   // Keeps A1, gives back A2 and B1, takes B2
-  const result = await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: ['B2', 'A1'] });
+  const result = await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: ['B2', 'A1'] }, USER);
   expectStatus(result, 200);
   assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: ['A1', 'B2'] });
 
@@ -258,7 +291,7 @@ test('PUT /screenings/:id changes movie, hall, time and price', async () => {
 });
 
 test('DELETE /screenings/:id/bookings/:reservationId frees the seats', async () => {
-  expectStatus(await call('DELETE', `/screenings/${small.id}/bookings/${resB}`), 204);
+  expectStatus(await call('DELETE', `/screenings/${small.id}/bookings/${resB}`, undefined, USER), 204);
   expectError(await call('DELETE', `/screenings/${small.id}/bookings/${resB}`), 404, 'booking not found');
   expectError(await call('DELETE', `/screenings/2147483647/bookings/${resB}`), 404, 'screening not found');
   assert.equal((await call('GET', `/screenings/${small.id}/seats`)).body.freeSeats, 4);
@@ -275,7 +308,7 @@ test('DELETE /screenings/:id only without bookings', async () => {
 });
 
 test('unknown paths give 404 json', async () => {
-  expectError(await call('GET', '/nothing/here'), 404, 'not found');
+  expectError(await call('GET', '/nothing/here', undefined, {}), 404, 'not found');
 });
 
 // When we started the service ourselves we can also stop the fake movies service completely

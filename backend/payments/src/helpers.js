@@ -66,6 +66,32 @@ function hasMaxTwoDecimals(number) {
   return Math.abs(number * 100 - Math.round(number * 100)) < 1e-9;
 }
 
+// A user id from the users service, like 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ROLES = ['user', 'admin'];
+
+// The logged in user. Through the gateway Traefik checks the token with the users service
+// and sets X-User-Id and X-User-Role (it replaces headers with those names from the client).
+// Direct calls (dev, tests, other services) must set both headers themselves.
+// Missing or invalid headers give 401.
+function requireUser(req) {
+  const id = req.get('X-User-Id');
+  const role = req.get('X-User-Role');
+  if (!id || !UUID.test(id) || !ROLES.includes(role)) {
+    throw new HttpError(401, 'authentication required');
+  }
+  return { id: id.toLowerCase(), role, isAdmin: role === 'admin' };
+}
+
+// Like requireUser, but only an admin may continue (403 for everyone else)
+function requireAdmin(req) {
+  const user = requireUser(req);
+  if (!user.isAdmin) {
+    throw new HttpError(403, 'admin required');
+  }
+  return user;
+}
+
 module.exports = {
   HttpError,
   asyncHandler,
@@ -74,4 +100,7 @@ module.exports = {
   requireObject,
   readPaging,
   hasMaxTwoDecimals,
+  UUID,
+  requireUser,
+  requireAdmin,
 };

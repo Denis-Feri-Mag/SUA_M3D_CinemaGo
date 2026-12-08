@@ -1,6 +1,6 @@
 // API test for the payments service. No test framework, only Node itself.
 //
-// Run:  npm test
+// Run:  npm test   (calls send X-User-Id and X-User-Role like Traefik does)
 //   Starts the fake notifications service (tests/mock-services.js) and the service itself, then calls every endpoint.
 //   Needs a database: TEST_DB_URL (or DB_URL), default is the dev database on localhost:5436.
 const assert = require('node:assert/strict');
@@ -15,8 +15,14 @@ const baseUrl = `http://127.0.0.1:${SERVICE_PORT}`;
 let child;
 let mock;
 
-async function call(method, urlPath, body) {
-  const options = { method, headers: {} };
+// Headers of a logged in user, like Traefik sets them after checking the token
+function as(userId, role = 'user') {
+  return { 'X-User-Id': userId, 'X-User-Role': role };
+}
+
+// Calls are made as the test user unless other headers are given ({} = not logged in)
+async function call(method, urlPath, body, headers = USER) {
+  const options = { method, headers: { ...headers } };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = typeof body === 'string' ? body : JSON.stringify(body);
@@ -60,6 +66,9 @@ const test = (name, fn) => tests.push({ name, fn });
 const reservation = 100000 + Math.floor(Math.random() * 1000000000);
 const [resCard, resPaypal, resFailing, resCleanup] = [reservation, reservation + 1, reservation + 2, reservation + 3];
 const user = randomUUID();
+const USER = as(user);
+const OTHER = as(randomUUID());
+const ADMIN = as(randomUUID(), 'admin');
 
 const GOOD_CARD = '4242424242424242';
 const DECLINED_CARD = '4000000000000000'; // ends in 0000
@@ -76,13 +85,15 @@ test('GET /health and the docs', async () => {
   expectStatus(await call('GET', '/docs/'), 200);
 });
 
-test('POST /payments creates a pending payment', async () => {
-  const result = await call('POST', '/payments', { reservationId: resCard, userId: user.toUpperCase(), amount: 17, method: 'card' });
+test('POST /payments creates a pending payment for the logged in user', async () => {
+  const someoneElse = randomUUID();
+  const result = await call('POST', '/payments', { reservationId: resCard, userId: someoneElse, amount: 17, method: 'card' },
+    as(user.toUpperCase()));
   expectStatus(result, 201);
   card = result.body;
   assert.equal(result.headers.get('location'), `/payments/${card.id}`);
   assert.equal(card.reservationId, resCard);
-  assert.equal(card.userId, user, 'user id is saved in lowercase');
+  assert.equal(card.userId, user, 'user comes from X-User-Id (in lowercase), not from the body');
   assert.equal(card.amount, 17, 'amount is a number, not "17.00"');
   assert.equal(card.method, 'card');
   assert.equal(card.status, 'pending');
@@ -90,18 +101,16 @@ test('POST /payments creates a pending payment', async () => {
   assert.equal(card.paidAt, null);
   assert.ok(card.createdAt);
 
-  const second = await call('POST', '/payments', { reservationId: resPaypal, userId: user, amount: 8.5, method: 'paypal' });
+  const second = await call('POST', '/payments', { reservationId: resPaypal, amount: 8.5, method: 'paypal' });
   expectStatus(second, 201);
   paypal = second.body;
 });
 
 test('POST /payments checks the body', async () => {
-  const valid = { reservationId: resCard, userId: user, amount: 10, method: 'card' };
+  const valid = { reservationId: resCard, amount: 10, method: 'card' };
   const cases = [
     [[1], 'body must be a json object'],
     [{ ...valid, reservationId: 'abc' }, 'reservationId must be a positive integer'],
-    [{ ...valid, userId: 'not-a-uuid' }, 'userId must be a user uuid'],
-    [{ ...valid, userId: 7 }, 'userId must be a user uuid'],
     [{ ...valid, amount: 0 }, 'amount must be a number above 0 with at most 2 decimals'],
     [{ ...valid, amount: 1.234 }, 'amount must be a number above 0 with at most 2 decimals'],
     [{ ...valid, amount: '10' }, 'amount must be a number above 0 with at most 2 decimals'],
@@ -119,6 +128,46 @@ test('GET /payments/:id', async () => {
   assert.deepEqual(result.body, card);
   expectError(await call('GET', '/payments/2147483647'), 404, 'payment not found');
   expectError(await call('GET', '/payments/abc'), 400, 'id must be a positive integer');
+});
+
+test('every route needs a logged in user', async () => {
+  const cases = [
+    ['GET', '/payments'],
+    ['POST', '/payments', { reservationId: resCard, amount: 1, method: 'card' }],
+    ['GET', `/payments/${card.id}`],
+    ['PUT', `/payments/${card.id}`, { amount: 1, method: 'card' }],
+    ['PUT', `/payments/${card.id}/pay`, { cardNumber: GOOD_CARD }],
+    ['POST', `/payments/${card.id}/refund`],
+    ['DELETE', `/payments/${card.id}`],
+    ['GET', `/payments/reservation/${resCard}`],
+    ['DELETE', `/payments/reservation/${resCard}`],
+  ];
+  for (const [method, url, body] of cases) {
+    expectError(await call(method, url, body, {}), 401, 'authentication required');
+    expectError(await call(method, url, body, as('not-a-uuid')), 401, 'authentication required');
+    expectError(await call(method, url, body, as(user, 'boss')), 401, 'authentication required');
+  }
+  assert.equal((await call('GET', `/payments/${card.id}`)).body.status, 'pending', 'nothing changed');
+});
+
+test('a user cannot see or change the payments of another user', async () => {
+  expectError(await call('GET', `/payments/${card.id}`, undefined, OTHER), 403, 'not your payment');
+  expectError(await call('PUT', `/payments/${card.id}`, { amount: 1, method: 'card' }, OTHER), 403, 'not your payment');
+  expectError(await call('PUT', `/payments/${card.id}/pay`, { cardNumber: GOOD_CARD }, OTHER), 403, 'not your payment');
+  expectError(await call('DELETE', `/payments/${card.id}`, undefined, OTHER), 403, 'not your payment');
+  expectError(await call('GET', `/payments?userId=${user}`, undefined, OTHER), 403, 'you can only list your own payments');
+  assert.equal((await call('GET', '/payments', undefined, OTHER)).body.total, 0, 'list shows only their own');
+  assert.deepEqual((await call('GET', `/payments/reservation/${resCard}`, undefined, OTHER)).body.items, []);
+  assert.deepEqual((await call('DELETE', `/payments/reservation/${resCard}`, undefined, OTHER)).body, { reservationId: resCard, deleted: 0 });
+
+  const own = await call('GET', `/payments/${card.id}`);
+  expectStatus(own, 200);
+  assert.deepEqual(own.body, card, 'nothing changed');
+
+  // An admin sees everything
+  expectStatus(await call('GET', `/payments/${card.id}`, undefined, ADMIN), 200);
+  assert.equal((await call('GET', `/payments?userId=${user}`, undefined, ADMIN)).body.total, 2);
+  assert.equal((await call('GET', `/payments/reservation/${resCard}`, undefined, ADMIN)).body.items.length, 1);
 });
 
 test('GET /payments lists with filters and pages', async () => {
@@ -187,7 +236,7 @@ test('a paid payment cannot be paid, changed or deleted again', async () => {
   expectError(await call('PUT', `/payments/${card.id}/pay`, { cardNumber: GOOD_CARD }), 409, 'only pending or failed payments can be paid');
   expectError(await call('PUT', `/payments/${card.id}`, { amount: 1, method: 'card' }), 409, 'only pending payments can be changed');
   expectError(await call('DELETE', `/payments/${card.id}`), 409, 'only pending or failed payments can be deleted');
-  expectError(await call('POST', '/payments', { reservationId: resCard, userId: user, amount: 5, method: 'paypal' }),
+  expectError(await call('POST', '/payments', { reservationId: resCard, amount: 5, method: 'paypal' }),
     409, 'reservation already paid');
 });
 
@@ -200,31 +249,36 @@ test('PUT /payments/:id/pay with paypal needs no card', async () => {
 });
 
 test('a failing notifications service does not stop the payment', async () => {
-  const created = await call('POST', '/payments', { reservationId: resFailing, userId: FAILING_USER, amount: 3, method: 'paypal' });
+  const failingUser = as(FAILING_USER);
+  const created = await call('POST', '/payments', { reservationId: resFailing, amount: 3, method: 'paypal' }, failingUser);
   expectStatus(created, 201);
-  const result = await call('PUT', `/payments/${created.body.id}/pay`, {});
+  const result = await call('PUT', `/payments/${created.body.id}/pay`, {}, failingUser);
   expectStatus(result, 200);
   assert.equal(result.body.status, 'paid');
   assert.equal(result.body.notificationSent, false);
 });
 
-test('POST /payments/:id/refund', async () => {
-  const pending = await call('POST', '/payments', { reservationId: resCleanup, userId: user, amount: 4, method: 'card' });
-  expectError(await call('POST', `/payments/${pending.body.id}/refund`), 409, 'only paid payments can be refunded');
+test('POST /payments/:id/refund (admin only)', async () => {
+  expectError(await call('POST', `/payments/${card.id}/refund`), 403, 'admin required');
+  assert.equal((await call('GET', `/payments/${card.id}`)).body.status, 'paid', 'the owner cannot refund');
 
-  const result = await call('POST', `/payments/${card.id}/refund`);
+  const pending = await call('POST', '/payments', { reservationId: resCleanup, amount: 4, method: 'card' });
+  expectError(await call('POST', `/payments/${pending.body.id}/refund`, undefined, ADMIN), 409, 'only paid payments can be refunded');
+
+  const result = await call('POST', `/payments/${card.id}/refund`, undefined, ADMIN);
   expectStatus(result, 200);
   assert.equal(result.body.status, 'refunded');
   assert.equal(result.body.notificationSent, true);
   assert.equal(notifications.at(-1).title, 'Payment refunded');
 
-  expectError(await call('POST', `/payments/${card.id}/refund`), 409, 'only paid payments can be refunded');
-  expectError(await call('POST', '/payments/2147483647/refund'), 404, 'payment not found');
+  assert.equal(notifications.at(-1).userId, user, 'the owner gets the notification, not the admin');
+  expectError(await call('POST', `/payments/${card.id}/refund`, undefined, ADMIN), 409, 'only paid payments can be refunded');
+  expectError(await call('POST', '/payments/2147483647/refund', undefined, ADMIN), 404, 'payment not found');
 });
 
 test('GET and DELETE /payments/reservation/:reservationId', async () => {
   // resCleanup: one pending (from the refund test), add a failed one
-  const failed = await call('POST', '/payments', { reservationId: resCleanup, userId: user, amount: 4, method: 'card' });
+  const failed = await call('POST', '/payments', { reservationId: resCleanup, amount: 4, method: 'card' });
   expectError(await call('PUT', `/payments/${failed.body.id}/pay`, { cardNumber: DECLINED_CARD }), 402, 'payment declined');
 
   const list = await call('GET', `/payments/reservation/${resCleanup}`);
@@ -244,19 +298,19 @@ test('GET and DELETE /payments/reservation/:reservationId', async () => {
 });
 
 test('DELETE /payments/:id deletes a pending payment', async () => {
-  const created = await call('POST', '/payments', { reservationId: resCleanup, userId: user, amount: 2, method: 'paypal' });
+  const created = await call('POST', '/payments', { reservationId: resCleanup, amount: 2, method: 'paypal' });
   expectStatus(await call('DELETE', `/payments/${created.body.id}`), 204);
   expectError(await call('GET', `/payments/${created.body.id}`), 404, 'payment not found');
   expectError(await call('DELETE', `/payments/${created.body.id}`), 404, 'payment not found');
 });
 
 test('unknown paths give 404 json', async () => {
-  expectError(await call('GET', '/nothing/here'), 404, 'not found');
+  expectError(await call('GET', '/nothing/here', undefined, {}), 404, 'not found');
 });
 
 test('notifications service stopped: payment still works', async () => {
   await new Promise((resolve) => { mock.closeAllConnections(); mock.close(resolve); });
-  const created = await call('POST', '/payments', { reservationId: resCleanup, userId: user, amount: 1, method: 'paypal' });
+  const created = await call('POST', '/payments', { reservationId: resCleanup, amount: 1, method: 'paypal' });
   const result = await call('PUT', `/payments/${created.body.id}/pay`, {});
   expectStatus(result, 200);
   assert.equal(result.body.status, 'paid');

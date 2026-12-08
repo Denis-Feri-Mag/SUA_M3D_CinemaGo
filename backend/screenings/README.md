@@ -22,6 +22,17 @@ Written in Node.js 22 with Express 4 and PostgreSQL (`m3d_screenings`, `pg` conn
 Swagger UI is on `/docs`, the spec on `/openapi.json` and `/openapi.yaml` (source: `openapi.yaml` in this folder).
 Through Traefik the paths start with `/api`, like `http://localhost:8080/api/screenings`. GET is public, the rest needs a token.
 
+## Who can call what
+
+Traefik checks the token with the users service and sends `X-User-Id` and `X-User-Role` to this service
+(it replaces headers with those names sent by the client). Direct calls (dev, tests, other services) set both themselves.
+
+- `GET` needs no user
+- `POST`, `PUT` and `DELETE /screenings/...` (the screening itself) need an admin: 401 `authentication required`
+  without a valid user, 403 `admin required` for a normal user
+- Booking, changing and freeing seats (`/screenings/{id}/bookings/...`) needs a logged in user (401 otherwise).
+  The reservations service passes the caller's headers on
+
 Example bodies:
 
 ```json
@@ -38,6 +49,8 @@ Errors are JSON like `{ "error": "seat already taken" }`:
 | Status | When                                                                              |
 |--------|-----------------------------------------------------------------------------------|
 | 400    | bad id, query or body value, invalid JSON, seat that does not exist               |
+| 401    | `authentication required` (X-User-Id or X-User-Role missing or invalid)          |
+| 403    | `admin required`                                                                  |
 | 404    | `screening not found`, `booking not found`, `movie not found`, unknown path (`not found`) |
 | 409    | `seat already taken` (+ `takenSeats`), `reservation already has seats in this screening`, `screening has bookings` |
 | 503    | `movies service unavailable`                                                      |

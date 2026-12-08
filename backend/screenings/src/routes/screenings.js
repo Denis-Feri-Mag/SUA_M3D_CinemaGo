@@ -12,9 +12,15 @@ const {
   requireObject,
   readPaging,
   hasMaxTwoDecimals,
+  requireUser,
+  requireAdmin,
 } = require('../helpers');
 
 const router = express.Router();
+
+// Who may call what: GET is public (also on the gateway). Creating, changing and deleting
+// screenings needs an admin. Booking, changing and freeing seats needs a logged in user,
+// the reservations service passes the caller's X-User-Id and X-User-Role on.
 
 // We always name the columns we need instead of SELECT *
 const SCREENING_COLUMNS = 'id, movie_id, hall, starts_at, price, seat_rows, seats_per_row, created_at';
@@ -235,8 +241,9 @@ router.get('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
 
 // ---------- POST ----------
 
-// POST /screenings  create a screening, the movie must exist in the movies service
+// POST /screenings  create a screening, the movie must exist in the movies service (admin)
 router.post('/', asyncHandler(async (req, res) => {
+  requireAdmin(req);
   const screening = readScreeningBody(req.body, true);
   await checkMovieExists(screening.movieId);
 
@@ -252,6 +259,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
 // POST /screenings/{id}/bookings  book seats for a reservation (all or nothing)
 router.post('/:id/bookings', asyncHandler(async (req, res) => {
+  requireUser(req);
   const id = requireId(req.params.id, 'id');
   const body = requireObject(req.body);
   const reservationId = requireId(body.reservationId, 'reservationId');
@@ -280,8 +288,9 @@ router.post('/:id/bookings', asyncHandler(async (req, res) => {
 
 // ---------- PUT ----------
 
-// PUT /screenings/{id}  change movie, hall, start time and price
+// PUT /screenings/{id}  change movie, hall, start time and price (admin)
 router.put('/:id', asyncHandler(async (req, res) => {
+  requireAdmin(req);
   const id = requireId(req.params.id, 'id');
   const screening = readScreeningBody(req.body, false);
 
@@ -308,6 +317,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
 
 // PUT /screenings/{id}/bookings/{reservationId}  replace the seats of a reservation
 router.put('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
+  requireUser(req);
   const id = requireId(req.params.id, 'id');
   const reservationId = requireId(req.params.reservationId, 'reservationId');
   const body = requireObject(req.body);
@@ -336,8 +346,9 @@ router.put('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
 
 // ---------- DELETE ----------
 
-// DELETE /screenings/{id}  only a screening without booked seats
+// DELETE /screenings/{id}  only a screening without booked seats (admin)
 router.delete('/:id', asyncHandler(async (req, res) => {
+  requireAdmin(req);
   const id = requireId(req.params.id, 'id');
 
   // One query: delete only if no booking exists, so nobody can book in between
@@ -357,6 +368,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
 
 // DELETE /screenings/{id}/bookings/{reservationId}  free the seats of a reservation
 router.delete('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
+  requireUser(req);
   const id = requireId(req.params.id, 'id');
   const reservationId = requireId(req.params.reservationId, 'reservationId');
 
