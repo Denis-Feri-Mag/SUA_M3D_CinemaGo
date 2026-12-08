@@ -20,9 +20,15 @@ let baseUrl = process.env.BASE_URL;
 let child;
 let mock;
 
-// Through the gateway a token is needed. The fake users service accepts "user-<uuid>".
+// Most tests act as an admin, who may use every notification. The access tests at the end use normal users.
+// Direct calls send the headers themselves, through the gateway a token is needed ("admin-<uuid>" for the fake users service).
+function headersFor(role, id) {
+  return GATEWAY
+    ? { Authorization: `Bearer ${role}-${id}` }
+    : { 'X-User-Id': id, 'X-User-Role': role };
+}
 function authHeaders() {
-  return GATEWAY ? { Authorization: `Bearer user-${randomUUID()}` } : {};
+  return headersFor('admin', randomUUID());
 }
 
 // /health, /docs and /openapi.json are at /api/notifications/... on the gateway, the API paths are at /api/...
@@ -261,6 +267,64 @@ test('DELETE /notifications/user/:userId', async () => {
   assert.deepEqual((await call('DELETE', `/notifications/user/${user}`)).body, { deleted: 0 });
   expectError(await call('DELETE', '/notifications/user/abc'), 400, 'userId must be a valid uuid');
 });
+
+test('a user sees and changes only their own notifications', async () => {
+  const alice = randomUUID();
+  const bob = randomUUID();
+  const asAlice = headersFor('user', alice);
+  const asBob = headersFor('user', bob);
+  const created = await call('POST', '/notifications', { userId: alice, message: 'for alice' }, asAlice);
+  assert.equal(created.status, 201, created.text);
+  const id = created.body.id;
+
+  assert.equal((await call('GET', `/notifications/${id}`, undefined, asAlice)).status, 200);
+  assert.equal((await call('GET', `/notifications/user/${alice}`, undefined, asAlice)).body.total, 1);
+  assert.equal((await call('PUT', `/notifications/${id}/read`, undefined, asAlice)).status, 200);
+  assert.equal((await call('PUT', `/notifications/${id}`, { title: 't', message: 'm' }, asAlice)).status, 200);
+
+  // bob gets 403 on everything of alice
+  expectError(await call('GET', `/notifications/${id}`, undefined, asBob), 403, 'forbidden');
+  expectError(await call('GET', `/notifications/user/${alice}`, undefined, asBob), 403, 'forbidden');
+  expectError(await call('PUT', `/notifications/${id}/read`, undefined, asBob), 403, 'forbidden');
+  expectError(await call('PUT', `/notifications/${id}`, { title: 't', message: 'm' }, asBob), 403, 'forbidden');
+  expectError(await call('DELETE', `/notifications/${id}`, undefined, asBob), 403, 'forbidden');
+  expectError(await call('DELETE', `/notifications/user/${alice}`, undefined, asBob), 403, 'forbidden');
+  expectError(await call('POST', '/notifications', { userId: alice, message: 'x' }, asBob), 403, 'forbidden');
+  // only an admin may broadcast
+  expectError(await call('POST', '/notifications/broadcast', { userIds: [alice], message: 'x' }, asBob), 403, 'forbidden');
+  // nothing of alice was changed or deleted
+  const still = await call('GET', `/notifications/${id}`, undefined, asAlice);
+  assert.equal(still.body.title, 't');
+
+  // an admin may use them
+  const admin = headersFor('admin', randomUUID());
+  assert.equal((await call('GET', `/notifications/user/${alice}`, undefined, admin)).body.total, 1);
+  assert.equal((await call('POST', '/notifications/broadcast', { userIds: [alice, bob], message: 'x' }, admin)).status, 201);
+
+  assert.equal((await call('DELETE', `/notifications/${id}`, undefined, asAlice)).status, 204);
+  assert.deepEqual((await call('DELETE', `/notifications/user/${alice}`, undefined, asAlice)).body, { deleted: 1 });
+});
+
+if (!GATEWAY) {
+  test('without X-User-Id / X-User-Role we answer 401 (except create, used by other services)', async () => {
+    const none = {};
+    expectError(await call('GET', '/notifications/1', undefined, none), 401, 'missing user headers');
+    expectError(await call('GET', `/notifications/user/${user}`, undefined, none), 401, 'missing user headers');
+    expectError(await call('PUT', '/notifications/1/read', undefined, none), 401, 'missing user headers');
+    expectError(await call('PUT', '/notifications/1', { title: 't', message: 'm' }, none), 401, 'missing user headers');
+    expectError(await call('DELETE', '/notifications/1', undefined, none), 401, 'missing user headers');
+    expectError(await call('DELETE', `/notifications/user/${user}`, undefined, none), 401, 'missing user headers');
+    // only one of the two headers, a bad role or a bad id
+    expectError(await call('GET', '/notifications/1', undefined, { 'X-User-Id': user }), 401, 'missing user headers');
+    expectError(await call('GET', '/notifications/1', undefined, { 'X-User-Id': user, 'X-User-Role': 'root' }), 401, 'invalid user headers');
+    expectError(await call('GET', '/notifications/1', undefined, { 'X-User-Id': 'abc', 'X-User-Role': 'user' }), 401, 'invalid user headers');
+
+    // users and payments call POST /notifications directly, without headers
+    const fromService = await call('POST', '/notifications', { userId: user, type: 'welcome', message: 'hi' }, none);
+    assert.equal(fromService.status, 201, fromService.text);
+    expectError(await call('POST', '/notifications', { userId: user, message: 'x' }, { 'X-User-Role': 'user' }), 401, 'missing user headers');
+  });
+}
 
 test('unknown paths give 404 json', async () => {
   expectError(await call('GET', '/notifications/nothing/here'), 404, 'not found');

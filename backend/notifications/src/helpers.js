@@ -78,9 +78,34 @@ function readString(body, field, max, required = true) {
   return value.trim();
 }
 
+// Who is calling: the gateway puts X-User-Id and X-User-Role on every request that passed the token check.
+// Without valid headers the request did not come through the gateway, so we answer 401.
+function getCaller(req) {
+  const id = req.get('X-User-Id');
+  const role = req.get('X-User-Role');
+  if (!id || !role) throw new ApiError(401, 'missing user headers');
+  if (!UUID_PATTERN.test(id) || (role !== 'user' && role !== 'admin')) throw new ApiError(401, 'invalid user headers');
+  return { id: id.toLowerCase(), role };
+}
+
+// Same as getCaller, but for routes that other services call directly (users sends a welcome message,
+// payments a payment notice). Those calls have no headers, so no headers means an internal call (null).
+// If headers are there they must be valid, and we apply the same rules as for a person.
+function getOptionalCaller(req) {
+  if (!req.get('X-User-Id') && !req.get('X-User-Role')) return null;
+  return getCaller(req);
+}
+
+// A user may only touch their own notifications, an admin may touch all.
+function assertOwnerOrAdmin(caller, ownerId) {
+  if (caller.role !== 'admin' && caller.id !== ownerId) throw new ApiError(403, 'forbidden');
+}
+
 // Times are ISO 8601 UTC without milliseconds, like 2026-11-20T18:30:00Z
 function toIso(date) {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-module.exports = { ApiError, parseId, parseUuid, parsePagination, parseBooleanQuery, requireBody, readString, toIso };
+module.exports = {
+  ApiError, parseId, parseUuid, parsePagination, parseBooleanQuery, requireBody, readString, toIso, getCaller, getOptionalCaller, assertOwnerOrAdmin,
+};

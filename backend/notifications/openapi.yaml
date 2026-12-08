@@ -48,6 +48,10 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateNotification'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '201':
           description: Notification created.
           content:
@@ -78,6 +82,10 @@ paths:
             schema:
               $ref: '#/components/schemas/Broadcast'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '201':
           description: One notification created for each user.
           content:
@@ -132,6 +140,10 @@ paths:
             maximum: 100
             default: 20
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: One page of notifications (empty list if the user has none).
           content:
@@ -160,6 +172,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: How many notifications were deleted (0 if there were none).
           content:
@@ -179,6 +195,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: The notification.
           content:
@@ -202,6 +222,10 @@ paths:
             schema:
               $ref: '#/components/schemas/UpdateNotification'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: The changed notification.
           content:
@@ -218,6 +242,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '204':
           description: Deleted, no body.
         '400':
@@ -232,6 +260,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: The notification with `isRead` true.
           content:
@@ -263,6 +295,22 @@ components:
         format: uuid
         example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e
   responses:
+    Unauthorized:
+      description: The X-User-Id / X-User-Role headers from the gateway are missing or not valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: missing user headers
+    Forbidden:
+      description: The notification belongs to another user (only the owner or an admin may use it), or the call needs an admin.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: forbidden
     BadRequest:
       description: A path value, query value or body field is not valid.
       content:
