@@ -37,12 +37,15 @@ Example bodies:
 
 ```json
 POST /screenings               { "movieId": 1, "hall": "Hall 1", "startsAt": "2026-12-20T18:30:00Z", "price": 8.5, "seatRows": 5, "seatsPerRow": 8 }
-POST /screenings/7/bookings    { "reservationId": 12, "seats": ["A1", "A2"] }
-PUT  /screenings/7/bookings/12 { "seats": ["B1", "B2"] }
+POST /screenings/7/bookings    { "reservationId": 12, "seats": [{ "row": 1, "number": 1 }, { "row": 1, "number": 2 }] }
+PUT  /screenings/7/bookings/12 { "seats": [{ "row": 2, "number": 1 }, { "row": 2, "number": 2 }] }
 ```
 
 `seatRows` (1 to 26, default 5) and `seatsPerRow` (1 to 50, default 8) are only set on create.
-Seats are a row letter and a number: `A1` ... `E8` for the default hall. 1 to 10 seats per request.
+A seat is `{ "row": 1, "number": 2 }`, the same format as the reservations service. Rows go from 1 to `seatRows`,
+numbers from 1 to `seatsPerRow` (row 1 seat 1 ... row 5 seat 8 for the default hall). 1 to 10 seats per request.
+`GET /screenings/{id}/seats` answers `{ "row": 1, "number": 1, "free": true }` for every seat,
+and `takenSeats` in a 409 is a list of `{ row, number }`.
 
 Errors are JSON like `{ "error": "seat already taken" }`:
 
@@ -58,8 +61,11 @@ Errors are JSON like `{ "error": "seat already taken" }`:
 ## Tables
 
 - `screenings`: id, movie_id, hall, starts_at, price, seat_rows, seats_per_row, created_at. Index on movie_id.
-- `bookings`: id, screening_id (deleted with the screening), reservation_id, seat. `UNIQUE (screening_id, seat)`
-  so a seat can be booked only once. Index on (screening_id, reservation_id).
+- `bookings`: id, screening_id (deleted with the screening), reservation_id, seat_row, seat_number.
+  `UNIQUE (screening_id, seat_row, seat_number)` so a seat can be booked only once. Index on (screening_id, reservation_id).
+
+Tables are only created when they are missing. A database from before the `{ row, number }` seats still has the old
+`seat` column, run `.\dev.ps1 reset` (or `./dev.sh reset`) once.
 
 Booking and changing seats run in a transaction that locks the screening row (`SELECT ... FOR UPDATE`),
 so two requests at the same time cannot take the same seat, and a failed change keeps the old seats.
