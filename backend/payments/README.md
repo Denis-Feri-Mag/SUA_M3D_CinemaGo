@@ -43,7 +43,7 @@ PUT  /payments/7/pay  { "cardNumber": "4111111111111111" }
 - `amount` is above 0 with at most 2 decimals, `method` is `card` or `paypal`
 - Card payments need a 16 digit `cardNumber`, PayPal needs no body. Only the last 4 digits are saved (`cardLast4`)
 - A card ending in `0000` is declined: the payment becomes `failed` and the answer is 402 `{ "error": "payment declined", "payment": {...} }`. It can be paid again
-- `pay` and `refund` answer the payment plus `notificationSent` (true or false)
+- `pay` and `refund` answer the payment plus `notificationSent` (true or false), `pay` also has `reservationPaid`
 - A reservation can be paid only once (409 `reservation already paid`)
 
 Errors are JSON like `{ "error": "payment not found" }`:
@@ -69,6 +69,8 @@ Status changes are checked inside the `UPDATE ... WHERE status = ...`, so they a
 After a successful pay or refund: `POST {NOTIFICATIONS_URL}/notifications` with `{ userId, title, message }`
 and a 3 second timeout. If it fails, the payment still works: a warning is logged and `notificationSent` is false.
 
+After a successful pay it also calls `POST {RESERVATIONS_URL}/reservations/{reservationId}/pay` with the caller's X-User-Id and X-User-Role. If that fails the payment stays paid, a warning is logged and `reservationPaid` is false.
+
 ## Code layout
 
 - `src/server.js` start: wait for the database, create tables, listen, close cleanly on SIGTERM/SIGINT
@@ -76,6 +78,7 @@ and a 3 second timeout. If it fails, the payment still works: a warning is logge
 - `src/routes/payments.js` all endpoints and input checks (`/reservation/...` routes come before `/:id`)
 - `src/db.js` connection pool (max 5) and table creation
 - `src/clients/notifications.js` call to the notifications service
+- `src/clients/reservations.js` call to the reservations service
 - `src/helpers.js` error class and id/paging checks
 - `tests/api-test.js` tests for every endpoint, `tests/mock-services.js` a fake notifications service for them
 
@@ -86,6 +89,7 @@ and a 3 second timeout. If it fails, the payment still works: a warning is logge
 | PORT              | Port to listen on (default 8080, local dev 8085)        |
 | DB_URL            | Postgres connection string for m3d_payments             |
 | NOTIFICATIONS_URL | Base URL of the notifications service, no trailing slash |
+| RESERVATIONS_URL  | Base URL of the reservations service (default http://reservations:8080) |
 
 ## Run
 

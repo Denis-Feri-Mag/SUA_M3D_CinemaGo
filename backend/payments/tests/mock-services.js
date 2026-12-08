@@ -1,16 +1,20 @@
-// A fake notifications service for the payments tests, so we do not need the real one.
+// A fake notifications and reservations service for the payments tests, so we do not need the real one.
 // Plain Node, no packages. api-test.js starts it by itself.
 //
 //   POST /notifications   saves { userId, title, message }, answers 201
 //                         userId 00000000-0000-0000-0000-000000000000 answers 500 (to test failures)
 //   GET  /notifications   the saved notifications, ?userId= filters them
+//   POST /reservations/{id}/pay   fake reservations service, saves { reservationId, userId, role }, answers 200
+//                         user 00000000-0000-0000-0000-000000000001 answers 409 (to test failures)
 //
 // Run it alone:  node tests/mock-services.js   (port MOCK_PORT, default 9105)
 
 const http = require('http');
 
 const FAILING_USER = '00000000-0000-0000-0000-000000000000';
+const FAILING_RESERVATION_USER = '00000000-0000-0000-0000-000000000001';
 const notifications = [];
+const paidReservations = [];
 
 function sendJson(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -45,6 +49,16 @@ function handler(req, res) {
     return;
   }
 
+  const payMatch = url.pathname.match(/^\/reservations\/(\d+)\/pay$/);
+  if (payMatch && req.method === 'POST') {
+    const reservationId = Number(payMatch[1]);
+    if (req.headers['x-user-id'] === FAILING_RESERVATION_USER) {
+      return sendJson(res, 409, { error: 'only pending reservations can be paid' });
+    }
+    paidReservations.push({ reservationId, userId: req.headers['x-user-id'], role: req.headers['x-user-role'] });
+    return sendJson(res, 200, { id: reservationId, status: 'paid' });
+  }
+
   return sendJson(res, 404, { error: 'not found' });
 }
 
@@ -55,7 +69,7 @@ function startMock(port) {
   });
 }
 
-module.exports = { startMock, notifications, FAILING_USER };
+module.exports = { startMock, notifications, paidReservations, FAILING_USER, FAILING_RESERVATION_USER };
 
 if (require.main === module) {
   const port = Number(process.env.MOCK_PORT) || 9105;

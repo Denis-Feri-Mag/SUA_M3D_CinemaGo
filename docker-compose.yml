@@ -310,6 +310,7 @@ services:
       PORT: 8080
       DB_URL: postgres://m3d_payments:${PAYMENTS_DB_PASSWORD}@payments-db:5432/m3d_payments
       NOTIFICATIONS_URL: ${NOTIFICATIONS_URL:-http://notifications:8080}
+      RESERVATIONS_URL: ${RESERVATIONS_URL:-http://reservations:8080}
     depends_on:
       payments-db:
         condition: service_healthy

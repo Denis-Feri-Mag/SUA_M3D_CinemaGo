@@ -32,6 +32,10 @@ info:
     with `{ userId, title, message }` (3 second timeout). If that fails the payment still works,
     the answer then has `notificationSent: false`.
 
+    After a successful payment it also calls `POST {RESERVATIONS_URL}/reservations/{reservationId}/pay`
+    with the same X-User-Id and X-User-Role, so the reservation becomes `paid`. If that fails the payment
+    still stays paid and the answer has `reservationPaid: false`.
+
     ## Errors
 
     Every error is JSON like `{ "error": "payment not found" }`.
@@ -247,7 +251,7 @@ paths:
             schema: { $ref: '#/components/schemas/PayRequest' }
       responses:
         '200':
-          description: Paid, the notification was sent if `notificationSent` is true
+          description: Paid. The reservation was marked as paid if `reservationPaid` is true, the notification was sent if `notificationSent` is true
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentWithNotification' }
@@ -385,6 +389,7 @@ components:
         - $ref: '#/components/schemas/Payment'
         - type: object
           properties:
+            reservationPaid: { type: boolean, example: true, description: Only in the pay answer }
             notificationSent: { type: boolean, example: true }
     PaymentPage:
       type: object

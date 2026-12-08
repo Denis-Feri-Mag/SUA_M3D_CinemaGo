@@ -2,8 +2,13 @@
 // Most of them stop before the database, so the pool is lazy and never connects.
 // The test marked #[ignore] needs the dev database, see the README.
 
+use std::sync::{Arc, Mutex};
+
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::extract::Path as AxumPath;
+use axum::http::{HeaderMap, Request, StatusCode};
+use axum::routing::post;
+use axum::Json as AxumJson;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
@@ -17,11 +22,116 @@ use uuid::Uuid;
 fn test_state(database_url: &str) -> AppState {
     AppState {
         pool: PgPoolOptions::new().connect_lazy(database_url).unwrap(),
-        // Nothing listens here, so the screening check only logs a warning
+        // Nothing listens here, so screenings and notifications are "down"
         screenings_url: "http://127.0.0.1:1".to_string(),
         notifications_url: "http://127.0.0.1:1".to_string(),
         http_client: reqwest::Client::new(),
     }
+}
+
+// Every call the fake screenings service got, like "POST /screenings/5/bookings"
+type ScreeningsCalls = Arc<Mutex<Vec<String>>>;
+
+// A small fake screenings service on a free port, so the database tests do not need the real one.
+// The hall has 10 rows with 10 seats, seat row 10 number 10 is always taken.
+async fn start_fake_screenings() -> (String, ScreeningsCalls) {
+    let calls: ScreeningsCalls = Arc::new(Mutex::new(Vec::new()));
+
+    let calls_for_book = calls.clone();
+    let calls_for_change = calls.clone();
+    let calls_for_release = calls.clone();
+    let fake_app = axum::Router::new()
+        .route(
+            "/screenings/{id}/bookings",
+            post(
+                move |AxumPath(screening_id): AxumPath<i32>,
+                      headers: HeaderMap,
+                      AxumJson(body): AxumJson<Value>| async move {
+                    let path = format!("/screenings/{screening_id}/bookings");
+                    fake_check_seats(&calls_for_book, "POST", &path, &headers, &body)
+                },
+            ),
+        )
+        .route(
+            "/screenings/{id}/bookings/{reservation_id}",
+            axum::routing::put(
+                move |AxumPath((screening_id, reservation_id)): AxumPath<(i32, i32)>,
+                      headers: HeaderMap,
+                      AxumJson(body): AxumJson<Value>| async move {
+                    let path = format!("/screenings/{screening_id}/bookings/{reservation_id}");
+                    fake_check_seats(&calls_for_change, "PUT", &path, &headers, &body)
+                },
+            )
+            .delete(
+                move |AxumPath((screening_id, reservation_id)): AxumPath<(i32, i32)>,
+                      headers: HeaderMap| async move {
+                    let path = format!("/screenings/{screening_id}/bookings/{reservation_id}");
+                    save_fake_call(&calls_for_release, "DELETE", &path, &headers);
+                    (StatusCode::NO_CONTENT, AxumJson(Value::Null))
+                },
+            ),
+        );
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, fake_app).await.unwrap();
+    });
+    (format!("http://{address}"), calls)
+}
+
+fn save_fake_call(calls: &ScreeningsCalls, method: &str, path: &str, headers: &HeaderMap) {
+    let user_id = headers
+        .get("X-User-Id")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("no user");
+    calls
+        .lock()
+        .unwrap()
+        .push(format!("{method} {path} {user_id}"));
+}
+
+// Answers like the real screenings service: 400 outside the hall, 409 for a taken seat
+fn fake_check_seats(
+    calls: &ScreeningsCalls,
+    method: &str,
+    path: &str,
+    headers: &HeaderMap,
+    body: &Value,
+) -> (StatusCode, AxumJson<Value>) {
+    save_fake_call(calls, method, path, headers);
+    for seat in body["seats"].as_array().unwrap() {
+        let row = seat["row"].as_i64().unwrap();
+        let number = seat["number"].as_i64().unwrap();
+        if row > 10 || number > 10 {
+            let message =
+                format!("seat row {row} number {number} does not exist in this screening");
+            return (
+                StatusCode::BAD_REQUEST,
+                AxumJson(json!({ "error": message })),
+            );
+        }
+        if row == 10 && number == 10 {
+            return (
+                StatusCode::CONFLICT,
+                AxumJson(json!({ "error": "seat already taken" })),
+            );
+        }
+    }
+    let status = if method == "POST" {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    (status, AxumJson(json!({})))
+}
+
+// State for the database tests, with the fake screenings service
+async fn test_state_with_screenings(database_url: &str) -> (AppState, ScreeningsCalls) {
+    let (screenings_url, calls) = start_fake_screenings().await;
+    let mut state = test_state(database_url);
+    state.screenings_url = screenings_url;
+    (state, calls)
 }
 
 // The database tests run at the same time, two CREATE TABLE on an empty database can clash
@@ -229,7 +339,7 @@ async fn unknown_path_returns_404_json() {
 #[ignore]
 async fn reservation_flow_with_database() {
     let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
-    let state = test_state(&database_url);
+    let (state, screenings_calls) = test_state_with_screenings(&database_url).await;
     create_tables_once(&state).await;
     let app = create_router(state);
 
@@ -337,6 +447,92 @@ async fn reservation_flow_with_database() {
     let (status, page) = send(app.clone(), list).await;
     assert_eq!(status, StatusCode::OK);
     assert!(page["total"].as_i64().unwrap() >= 1);
+
+    // Screenings got book, change, change (one seat removed) and free, with the caller's id
+    let bookings_path = format!("/screenings/{screening_id}/bookings");
+    let admin_id = test_user_id(1);
+    assert_eq!(
+        *screenings_calls.lock().unwrap(),
+        vec![
+            format!("POST {bookings_path} {owner_id}"),
+            format!("PUT {bookings_path}/{reservation_id} {owner_id}"),
+            format!("PUT {bookings_path}/{reservation_id} {owner_id}"),
+            format!("DELETE {bookings_path}/{reservation_id} {admin_id}"),
+        ]
+    );
+}
+
+// Screenings is down: the reservation is not saved and the answer is 503
+#[tokio::test]
+#[ignore]
+async fn create_with_screenings_down_returns_503_with_database() {
+    let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
+    let state = test_state(&database_url);
+    create_tables_once(&state).await;
+    let app = create_router(state);
+
+    let screening_id = (chrono::Utc::now().timestamp_micros() % 1_000_000_000) as i32 + 4000;
+    let create = user_request(
+        "POST",
+        "/reservations",
+        test_user_id(81),
+        "user",
+        Some(json!({ "screeningId": screening_id, "seats": [{ "row": 1, "number": 1 }] })),
+    );
+    let (status, body) = send(app.clone(), create).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        body["error"],
+        "screenings service is not available, try again later"
+    );
+
+    let taken = Request::get(format!("/reservations/screenings/{screening_id}/seats"))
+        .body(Body::empty())
+        .unwrap();
+    let (_, taken_seats) = send(app, taken).await;
+    assert_eq!(taken_seats["seats"], json!([]));
+}
+
+// Screenings says no (seat not in the hall or taken there): same error, nothing saved
+#[tokio::test]
+#[ignore]
+async fn create_with_seat_refused_by_screenings_with_database() {
+    let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
+    let (state, _) = test_state_with_screenings(&database_url).await;
+    create_tables_once(&state).await;
+    let app = create_router(state);
+
+    let screening_id = (chrono::Utc::now().timestamp_micros() % 1_000_000_000) as i32 + 5000;
+    let outside_hall = user_request(
+        "POST",
+        "/reservations",
+        test_user_id(82),
+        "user",
+        Some(json!({ "screeningId": screening_id, "seats": [{ "row": 11, "number": 1 }] })),
+    );
+    let (status, body) = send(app.clone(), outside_hall).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body["error"],
+        "seat row 11 number 1 does not exist in this screening"
+    );
+
+    let taken_in_screenings = user_request(
+        "POST",
+        "/reservations",
+        test_user_id(82),
+        "user",
+        Some(json!({ "screeningId": screening_id, "seats": [{ "row": 10, "number": 10 }] })),
+    );
+    let (status, body) = send(app.clone(), taken_in_screenings).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "seat already taken");
+
+    let taken = Request::get(format!("/reservations/screenings/{screening_id}/seats"))
+        .body(Body::empty())
+        .unwrap();
+    let (_, taken_seats) = send(app, taken).await;
+    assert_eq!(taken_seats["seats"], json!([]));
 }
 
 // Two requests remove the two seats at the same time, one of them must get 409.
@@ -345,7 +541,7 @@ async fn reservation_flow_with_database() {
 #[ignore]
 async fn removing_both_seats_at_once_keeps_one_with_database() {
     let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
-    let state = test_state(&database_url);
+    let (state, _) = test_state_with_screenings(&database_url).await;
     create_tables_once(&state).await;
     let app = create_router(state);
 
@@ -430,7 +626,7 @@ async fn pay_with_bad_id_returns_400() {
 #[ignore]
 async fn pay_reservation_with_database() {
     let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
-    let state = test_state(&database_url);
+    let (state, _) = test_state_with_screenings(&database_url).await;
     create_tables_once(&state).await;
     let app = create_router(state);
 
@@ -521,7 +717,7 @@ async fn update_status_with_unknown_value_returns_400() {
 #[ignore]
 async fn update_status_with_database() {
     let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
-    let state = test_state(&database_url);
+    let (state, _) = test_state_with_screenings(&database_url).await;
     create_tables_once(&state).await;
     let app = create_router(state);
 

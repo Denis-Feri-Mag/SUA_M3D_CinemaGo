@@ -8,7 +8,7 @@ use crate::auth::current_user::CurrentUser;
 use crate::clients::{notifications, screenings};
 use crate::db::reservation_repository;
 use crate::errors::ApiError;
-use crate::models::requests::{CreateReservationRequest, UpdateReservationRequest};
+use crate::models::requests::{CreateReservationRequest, SeatRequest, UpdateReservationRequest};
 use crate::models::reservation::{ReservationRow, STATUS_CANCELLED, STATUS_PAID, STATUS_PENDING};
 use crate::models::responses::{ReservationPage, ReservationResponse, TakenSeatsResponse};
 use crate::state::AppState;
@@ -77,7 +77,6 @@ pub async fn create_reservation(
     request: CreateReservationRequest,
 ) -> Result<ReservationResponse, ApiError> {
     request.validate()?;
-    screenings::check_screening_exists(state, request.screening_id).await?;
 
     // The reservation and all seats are saved together or not at all
     let mut transaction = state.pool.begin().await?;
@@ -94,7 +93,29 @@ pub async fn create_reservation(
         &request.seats,
     )
     .await?;
-    transaction.commit().await?;
+
+    // Book the seats in screenings before the commit.
+    // If screenings says no, the ? returns and the transaction is rolled back.
+    screenings::book_seats(
+        state,
+        current_user,
+        reservation.screening_id,
+        reservation.id,
+        &request.seats,
+    )
+    .await?;
+
+    if let Err(database_error) = transaction.commit().await {
+        // Our save failed, so free the seats in screenings again
+        let _ = screenings::release_seats(
+            state,
+            current_user,
+            reservation.screening_id,
+            reservation.id,
+        )
+        .await;
+        return Err(database_error.into());
+    }
 
     notifications::send_reservation_message(
         state,
@@ -125,6 +146,14 @@ pub async fn change_seats(
         &mut transaction,
         reservation.id,
         reservation.screening_id,
+        &request.seats,
+    )
+    .await?;
+    screenings::change_booked_seats(
+        state,
+        current_user,
+        reservation.screening_id,
+        reservation.id,
         &request.seats,
     )
     .await?;
@@ -179,6 +208,13 @@ pub async fn update_status(
             .ok_or(ApiError::not_found())?;
     if status == STATUS_CANCELLED {
         reservation_repository::free_seats(&mut transaction, reservation_id).await?;
+        screenings::release_seats(
+            state,
+            current_user,
+            reservation.screening_id,
+            reservation_id,
+        )
+        .await?;
     }
     transaction.commit().await?;
     with_seats(state, &reservation).await
@@ -196,6 +232,13 @@ pub async fn cancel_reservation(
         .await?
         .ok_or_else(|| ApiError::conflict("reservation is already cancelled"))?;
     reservation_repository::free_seats(&mut transaction, reservation_id).await?;
+    screenings::release_seats(
+        state,
+        current_user,
+        reservation.screening_id,
+        reservation_id,
+    )
+    .await?;
     transaction.commit().await?;
 
     // The message goes to the owner, also when an admin cancels it
@@ -219,9 +262,10 @@ pub async fn remove_seat(
 
     // The seats are counted inside the transaction, after the reservation row is locked
     let mut transaction = state.pool.begin().await?;
-    reservation_repository::touch_pending_reservation(&mut transaction, reservation_id)
-        .await?
-        .ok_or_else(not_pending_error)?;
+    let reservation =
+        reservation_repository::touch_pending_reservation(&mut transaction, reservation_id)
+            .await?
+            .ok_or_else(not_pending_error)?;
     let seats = reservation_repository::get_seats(&mut *transaction, reservation_id).await?;
     if !seats.iter().any(|seat| seat.id == seat_id) {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "seat not found"));
@@ -232,6 +276,25 @@ pub async fn remove_seat(
         ));
     }
     reservation_repository::delete_seat(&mut transaction, reservation_id, seat_id).await?;
+
+    // screenings only has "replace all seats", so we send the seats that are left
+    let mut seats_left = Vec::new();
+    for seat in &seats {
+        if seat.id != seat_id {
+            seats_left.push(SeatRequest {
+                row: seat.seat_row,
+                number: seat.seat_number,
+            });
+        }
+    }
+    screenings::change_booked_seats(
+        state,
+        current_user,
+        reservation.screening_id,
+        reservation_id,
+        &seats_left,
+    )
+    .await?;
     transaction.commit().await?;
     Ok(())
 }

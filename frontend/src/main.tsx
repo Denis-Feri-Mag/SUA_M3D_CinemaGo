@@ -35,15 +35,18 @@ function App(){
    const own=payments.filter(p=>p.userId===user.id);
    const paid=own.find(p=>p.status==='paid');
    if(pay){
+    let reservationPaid=false;
     if(!paid){
      const screening=await api<Screening>(`/screenings/${r.screeningId}`);
      const amount=Math.round(screening.price*r.seats.length*100)/100;
      if(amount>0){
       const p=own.find(x=>(x.status==='pending'||x.status==='failed')&&x.amount===amount&&x.method==='paypal')??await api<Payment>('/payments','POST',{reservationId:r.id,userId:user.id,amount,method:'paypal'});
-      await api(`/payments/${p.id}/pay`,'PUT',{});
+      reservationPaid=(await api<{reservationPaid:boolean}>(`/payments/${p.id}/pay`,'PUT',{})).reservationPaid;
      }
     }
-    await api(`/reservations/${r.id}/pay`,'POST');setMessage('Plačilo potrjeno.');
+    // payments marks the reservation as paid, we only do it here if nothing was paid now or that call failed
+    if(!reservationPaid)await api(`/reservations/${r.id}/pay`,'POST');
+    setMessage('Plačilo potrjeno.');
    }else{
     if(paid)throw new Error('Plačane rezervacije ni mogoče preklicati. Najprej dokončaj potrditev plačila.');
     await api(`/reservations/${r.id}`,'DELETE');setMessage('Rezervacija preklicana.');
