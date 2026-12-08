@@ -1,13 +1,13 @@
 // API test for the payments service. No test framework, only Node itself.
 //
 // Run:  npm test   (calls send X-User-Id and X-User-Role like Traefik does)
-//   Starts the fake notifications service (tests/mock-services.js) and the service itself, then calls every endpoint.
+//   Starts the fake notifications and reservations service (tests/mock-services.js) and the service itself, then calls every endpoint.
 //   Needs a database: TEST_DB_URL (or DB_URL), default is the dev database on localhost:5436.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { startMock, notifications, FAILING_USER } = require('./mock-services');
+const { startMock, notifications, paidReservations, FAILING_USER, FAILING_RESERVATION_USER } = require('./mock-services');
 
 const MOCK_PORT = Number(process.env.MOCK_PORT) || 9105;
 const SERVICE_PORT = 18085;
@@ -47,7 +47,7 @@ async function startService() {
   const dbUrl = process.env.TEST_DB_URL || process.env.DB_URL
     || 'postgres://m3d_payments:changeme@localhost:5436/m3d_payments';
   child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(SERVICE_PORT), DB_URL: dbUrl, NOTIFICATIONS_URL: `http://127.0.0.1:${MOCK_PORT}` },
+    env: { ...process.env, PORT: String(SERVICE_PORT), DB_URL: dbUrl, NOTIFICATIONS_URL: `http://127.0.0.1:${MOCK_PORT}`, RESERVATIONS_URL: `http://127.0.0.1:${MOCK_PORT}` },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -223,6 +223,13 @@ test('PUT /payments/:id/pay with a good card: paid and a notification', async ()
   assert.equal(result.body.cardLast4, '4242');
   assert.ok(result.body.paidAt);
   assert.equal(result.body.notificationSent, true);
+  assert.equal(result.body.reservationPaid, true);
+
+  // reservations got the call with the headers of the caller
+  const paidCall = paidReservations.at(-1);
+  assert.equal(paidCall.reservationId, resCard);
+  assert.equal(paidCall.userId, user);
+  assert.equal(paidCall.role, 'user');
 
   assert.equal(notifications.length, before + 1);
   const sent = notifications.at(-1);
@@ -256,6 +263,16 @@ test('a failing notifications service does not stop the payment', async () => {
   expectStatus(result, 200);
   assert.equal(result.body.status, 'paid');
   assert.equal(result.body.notificationSent, false);
+});
+
+test('reservations says no: the payment stays paid, reservationPaid is false', async () => {
+  const failingUser = as(FAILING_RESERVATION_USER);
+  const created = await call('POST', '/payments', { reservationId: resFailing + 10, amount: 2, method: 'paypal' }, failingUser);
+  expectStatus(created, 201);
+  const result = await call('PUT', `/payments/${created.body.id}/pay`, {}, failingUser);
+  expectStatus(result, 200);
+  assert.equal(result.body.status, 'paid');
+  assert.equal(result.body.reservationPaid, false);
 });
 
 test('POST /payments/:id/refund (admin only)', async () => {
@@ -308,13 +325,14 @@ test('unknown paths give 404 json', async () => {
   expectError(await call('GET', '/nothing/here', undefined, {}), 404, 'not found');
 });
 
-test('notifications service stopped: payment still works', async () => {
+test('notifications and reservations stopped: payment still works', async () => {
   await new Promise((resolve) => { mock.closeAllConnections(); mock.close(resolve); });
   const created = await call('POST', '/payments', { reservationId: resCleanup, amount: 1, method: 'paypal' });
   const result = await call('PUT', `/payments/${created.body.id}/pay`, {});
   expectStatus(result, 200);
   assert.equal(result.body.status, 'paid');
   assert.equal(result.body.notificationSent, false);
+  assert.equal(result.body.reservationPaid, false);
 });
 
 async function main() {

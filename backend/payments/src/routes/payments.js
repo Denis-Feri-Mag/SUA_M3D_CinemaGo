@@ -14,6 +14,7 @@
 const express = require('express');
 const { pool } = require('../db');
 const { sendNotification } = require('../clients/notifications');
+const { markReservationPaid } = require('../clients/reservations');
 const {
   HttpError,
   asyncHandler,
@@ -304,12 +305,18 @@ router.put('/:id/pay', asyncHandler(async (req, res) => {
     throw new HttpError(402, 'payment declined', { payment });
   }
 
+  // Tell reservations that the reservation is paid now
+  const reservationPaid = await markReservationPaid(payment.reservationId, {
+    'X-User-Id': user.id,
+    'X-User-Role': user.role,
+  });
+
   const notificationSent = await sendNotification(
     payment.userId,
     'Payment successful',
     `Your payment of ${payment.amount.toFixed(2)} EUR for reservation ${payment.reservationId} was successful.`,
   );
-  res.json({ ...payment, notificationSent });
+  res.json({ ...payment, reservationPaid, notificationSent });
 }));
 
 // ---------- DELETE ----------
