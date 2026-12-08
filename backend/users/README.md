@@ -51,6 +51,7 @@ The code is split in layers, a bit like NestJS: controller -> service -> reposit
 | DB_URL                    | Postgres connection string for m3d_users (required)          |
 | JWT_SECRET                | Secret used to sign tokens (required, the service stops without it) |
 | NOTIFICATIONS_URL         | Base URL of the notifications service                        |
+| RESERVATIONS_URL          | Base URL of the reservations service                         |
 | ACCESS_TOKEN_MINUTES      | How long an access token lasts (default 15)                  |
 | CACHE_URL                 | Valkey address, like `redis://localhost:6379`                |
 | CACHE_TTL_SECONDS         | How long a user stays in the cache (default 300)             |
@@ -68,7 +69,7 @@ The code is split in layers, a bit like NestJS: controller -> service -> reposit
 | GET    | /health               | no            | Health check                          |
 | GET    | /users                | admin         | List users, `?page=1&pageSize=20`     |
 | GET    | /users/{id}           | see below     | Get one user                          |
-| GET    | /users/me             | any user      | The logged in user                    |
+| GET    | /users/me             | any user      | The logged in user with reservations  |
 | PUT    | /users/me             | any user      | Change your own name and email        |
 | POST   | /users/register       | no            | Create a user (201)                   |
 | POST   | /users/login          | no            | Returns access and refresh token      |
@@ -124,6 +125,9 @@ If Valkey is not running, the service logs a warning and reads from the database
 
 After register the service calls `POST {NOTIFICATIONS_URL}/notifications` with `{ userId, type: "welcome", message }`.
 If notifications is not running, it only logs a warning and register still works.
+
+`GET /users/me` also calls `GET {RESERVATIONS_URL}/reservations?userId={id}&pageSize=100` and returns the result as `reservations`.
+This is not cached. If reservations is not running, it only logs a warning and `reservations` is an empty list.
 
 ## Tests
 

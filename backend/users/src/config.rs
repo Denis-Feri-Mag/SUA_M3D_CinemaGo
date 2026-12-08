@@ -6,6 +6,7 @@ pub struct Config {
     pub database_url: String,
     pub jwt_secret: String,
     pub notifications_url: String,
+    pub reservations_url: String,
     pub access_token_minutes: i64,
     pub cache_url: String,
     pub cache_ttl_seconds: u64,
@@ -25,6 +26,8 @@ impl Config {
             jwt_secret: read_jwt_secret(optional_env("JWT_SECRET")),
             notifications_url: env::var("NOTIFICATIONS_URL")
                 .unwrap_or("http://notifications:8080".to_string()),
+            reservations_url: env::var("RESERVATIONS_URL")
+                .unwrap_or("http://reservations:8080".to_string()),
             access_token_minutes: env::var("ACCESS_TOKEN_MINUTES")
                 .unwrap_or("15".to_string())
                 .parse()

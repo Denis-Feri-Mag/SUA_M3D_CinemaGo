@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -22,6 +22,53 @@ pub struct UserResponse {
     /// When the account was created (UTC).
     #[schema(example = "2026-11-20T10:15:00Z")]
     pub created_at: DateTime<Utc>,
+}
+
+/// One seat of a reservation.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct SeatSummary {
+    /// Row of the seat.
+    #[schema(example = 3)]
+    pub row: i32,
+    /// Seat number in the row.
+    #[schema(example = 12)]
+    pub number: i32,
+}
+
+/// A reservation, as the reservations service returns it.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReservationSummary {
+    /// Reservation id.
+    #[schema(example = 5)]
+    pub id: i32,
+    /// Id of the screening that was reserved.
+    #[schema(example = 2)]
+    pub screening_id: i32,
+    /// `pending`, `paid` or `cancelled`.
+    #[schema(example = "pending")]
+    pub status: String,
+    /// The reserved seats.
+    pub seats: Vec<SeatSummary>,
+    /// When the reservation was created (UTC).
+    #[schema(example = "2026-11-20T10:15:00Z")]
+    pub created_at: DateTime<Utc>,
+}
+
+/// The page that the reservations service answers, we only keep the items.
+#[derive(Deserialize)]
+pub struct ReservationPageAnswer {
+    pub items: Vec<ReservationSummary>,
+}
+
+/// The logged in user with their reservations.
+#[derive(Serialize, ToSchema)]
+pub struct MeResponse {
+    /// The account data, same fields as everywhere else.
+    #[serde(flatten)]
+    pub user: UserResponse,
+    /// Reservations of this user (up to 100). Empty if the reservations service is not reachable.
+    pub reservations: Vec<ReservationSummary>,
 }
 
 /// One page of users.
