@@ -5,5 +5,6 @@ use sqlx::PgPool;
 pub struct AppState {
     pub pool: PgPool,
     pub screenings_url: String,
+    pub notifications_url: String,
     pub http_client: reqwest::Client,
 }

@@ -6,10 +6,11 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 
 use crate::auth::current_user;
+use crate::clients::reservations;
 use crate::errors::ApiError;
 use crate::extractors::{Json, Path};
 use crate::models::requests::{PageQuery, UpdateRoleRequest, UpdateUserRequest};
-use crate::models::responses::{ErrorResponse, UserPage, UserResponse};
+use crate::models::responses::{ErrorResponse, MeResponse, UserPage, UserResponse};
 use crate::services::user_service;
 use crate::state::AppState;
 use uuid::Uuid;
@@ -184,11 +185,12 @@ pub async fn delete_user(
     path = "/users/me",
     tag = "me",
     summary = "Get my account",
-    description = "Returns the user of the bearer token.\n\n\
+    description = "Returns the user of the bearer token and their reservations.\n\n\
+The reservations come from the reservations service. If it is not reachable, `reservations` is an empty list.\n\n\
 **Who can call it:** any logged in user. Send `Authorization: Bearer <token>` from login.",
     security(("bearerAuth" = [])),
     responses(
-        (status = 200, description = "The logged in user.", body = UserResponse, example = json!({ "id": 7, "name": "Test User", "email": "user@example.com", "role": "user", "createdAt": "2026-11-20T10:15:00Z" })),
+        (status = 200, description = "The logged in user with their reservations.", body = MeResponse, example = json!({ "id": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e", "name": "Test User", "email": "user@example.com", "role": "user", "createdAt": "2026-11-20T10:15:00Z", "reservations": [{ "id": 5, "screeningId": 2, "status": "pending", "seats": [{ "row": 3, "number": 12 }], "createdAt": "2026-11-21T18:00:00Z" }] })),
         (status = 401, description = "The bearer token is missing, expired, invalid, or was logged out (logout, password change and deleting the user make old tokens stop working).", body = ErrorResponse, example = json!({ "error": "missing or invalid token" })),
         (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
     )
@@ -196,9 +198,16 @@ pub async fn delete_user(
 pub async fn get_me(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<UserResponse>, ApiError> {
+) -> Result<Json<MeResponse>, ApiError> {
     let logged_in_user = current_user::get_logged_in_user(&headers, &state).await?;
-    Ok(Json(logged_in_user.to_response()))
+    // The reservations are not cached, they are asked every time
+    let reservations =
+        reservations::get_reservations_of_user(&state, logged_in_user.id, &logged_in_user.role)
+            .await;
+    Ok(Json(MeResponse {
+        user: logged_in_user.to_response(),
+        reservations,
+    }))
 }
 
 #[utoipa::path(

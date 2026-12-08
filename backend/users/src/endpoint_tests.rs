@@ -20,6 +20,8 @@ fn test_state(database_url: &str) -> AppState {
         pool: PgPoolOptions::new().connect_lazy(database_url).unwrap(),
         jwt_secret: "test-secret".to_string(),
         notifications_url: "http://localhost:1".to_string(),
+        // Nothing listens here, so /users/me gets an empty reservation list
+        reservations_url: "http://127.0.0.1:1".to_string(),
         access_token_minutes: 15,
         http_client: reqwest::Client::new(),
         cache: None,
@@ -130,6 +132,15 @@ async fn every_endpoint_has_a_summary_and_errors() {
     }
 }
 
+#[tokio::test]
+async fn reservations_service_down_gives_empty_list() {
+    let state = test_state("postgres://nobody@localhost:1/none");
+    let reservations =
+        crate::clients::reservations::get_reservations_of_user(&state, uuid::Uuid::nil(), "user")
+            .await;
+    assert!(reservations.is_empty());
+}
+
 // Needs the dev database: TEST_DB_URL=postgres://m3d_users:changeme@localhost:5432/m3d_users cargo test -- --ignored
 #[tokio::test]
 #[ignore]
@@ -159,6 +170,19 @@ async fn register_login_and_get_user_with_database() {
     assert_eq!(status, StatusCode::OK);
     assert!(login_body["token"].is_string());
     assert!(login_body["refreshToken"].is_string());
+
+    // The reservations service is not running here, so the list is empty
+    let get_me = Request::get("/users/me")
+        .header(
+            "Authorization",
+            format!("Bearer {}", login_body["token"].as_str().unwrap()),
+        )
+        .body(Body::empty())
+        .unwrap();
+    let (status, me_body) = send(app.clone(), get_me).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me_body["email"], email);
+    assert_eq!(me_body["reservations"], json!([]));
 
     let get_user = Request::get(format!("/users/{}", user["id"].as_str().unwrap()))
         .body(Body::empty())

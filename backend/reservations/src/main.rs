@@ -42,6 +42,7 @@ async fn main() {
     let state = AppState {
         pool,
         screenings_url: config.screenings_url,
+        notifications_url: config.notifications_url,
         http_client,
     };
 
