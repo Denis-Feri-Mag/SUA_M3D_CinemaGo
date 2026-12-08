@@ -77,8 +77,8 @@ Every call to another service uses an env variable like `USERS_URL`, never a fix
 
 ## Networks
 
-- `public`: only Traefik, it is the only container with a published port (8080)
-- `backend` (internal): Traefik and all services, services call each other here
+- `public`: Traefik and Jaeger, they are the only containers with a published port (8080 and 16686)
+- `backend` (internal): Traefik, Jaeger and all services, services call each other here
 - `<service>-db-net` (internal): one service and its database (and cache), no other service can reach them
 - Internal networks have no internet. If your service calls an outside API, also add it to `public`
 - In dev every service and database also joins the `dev` network so their ports can be published
@@ -100,7 +100,11 @@ Every call to another service uses an env variable like `USERS_URL`, never a fix
 - Only trust these headers on routes with `auth`. Public routes need their own router without `auth`
 - Calls between services go directly (like `http://users:8080`), not through Traefik
 - Dashboard (dev only): http://localhost:8090
+- Traefik writes an access log line for every request, see `docker compose logs traefik`
+- Prometheus metrics (dev only): http://localhost:8090/metrics, same port as the dashboard so it is not public on 8080
+- Tracing: Traefik sends traces to Jaeger (`jaeger:4318`, OTLP HTTP), Jaeger UI: http://localhost:16686
 
 ## Ports
 
 Dev host ports and owners are in the services table in the [README](../README.md#services). Databases use host ports 5432 to 5438 in the same order, the users cache uses 6379. Inside docker every service listens on 8080.
+Jaeger UI uses host port 16686.

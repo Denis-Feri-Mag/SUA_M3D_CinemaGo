@@ -18,6 +18,8 @@ Users can browse movies, see screenings, book seats, pay (simulated) and leave r
 2. Choose `1` to start everything in Docker, or `2` to run some services locally (see below)
 3. When everything is up, the `info` container prints a table with the gateway, Swagger and direct URL of every service and the database ports. Open the gateway on http://localhost:8080 (the frontend)
 
+For observability, the Jaeger UI with the traces is on http://localhost:16686 and the Traefik metrics are on http://localhost:8090/metrics (dev).
+
 To see the table again: `docker compose -f docker-compose.yml -f docker-compose.dev.yml logs --no-log-prefix info`.
 
 Quick commands without the menu: `up`, `down`, `logs [service]`, `reset` (also deletes the databases), `ps`. For example `.\dev.ps1 logs users`.

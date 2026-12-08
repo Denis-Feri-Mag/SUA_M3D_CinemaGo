@@ -32,8 +32,10 @@ service() {
 echo
 echo "CinemaGo is running"
 printf '  %-12s %s\n' "Gateway" "$gateway"
+printf '  %-12s %s\n' "Jaeger UI" "http://localhost:16686"
 if [ "$DEV_PORTS" = "true" ]; then
   printf '  %-12s %s\n' "Traefik UI" "http://localhost:8090"
+  printf '  %-12s %s\n' "Metrics" "http://localhost:8090/metrics"
   echo
   printf '  %-14s %-7s %-40s %-46s %s\n' "Service" "Where" "Gateway" "Swagger" "Direct"
 else

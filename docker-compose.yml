@@ -1,8 +1,8 @@
 # Base compose file.
 # Traefik is the gateway, all requests from the browser go through it on port 8080.
 # Networks:
-#   public       Traefik only, the only network with a published port
-#   backend      Traefik and all services (internal, no internet)
+#   public       Traefik and Jaeger, the only network with published ports
+#   backend      Traefik, Jaeger and all services (internal, no internet)
 #   <name>-db-net one service and its database or cache (internal)
 # To enable your service, uncomment its blocks here, in volumes, networks and in docker-compose.dev.yml.
 # Service URLs like ${MOVIES_URL:-http://movies:8080} use the container by default,
@@ -22,14 +22,38 @@ services:
       - --entrypoints.web.address=:80
       - --api.dashboard=true
       - --api.insecure=true
+      # One log line per request, printed in docker logs
+      - --accesslog=true
+      # Prometheus metrics on the dashboard port (localhost:8090 in dev), not on :80
+      - --metrics.prometheus=true
+      - --metrics.prometheus.addrouterslabels=true
+      # Tracing, sent to Jaeger
+      - --tracing.otlp=true
+      - --tracing.otlp.http.endpoint=http://jaeger:4318/v1/traces
+      - --tracing.samplerate=1.0
+      - --tracing.servicename=traefik
     ports:
       - "8080:80"
+    depends_on:
+      - jaeger
     environment:
       # USERS_URL is only set by the dev menu when users runs locally
       AUTH_URL: ${USERS_URL:-http://users:8080}/auth/verify
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./traefik:/etc/traefik/dynamic:ro
+    networks:
+      - public
+      - backend
+
+  # Jaeger collects traces from Traefik, UI on http://localhost:16686
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      # Turn on the OTLP receiver (port 4318)
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
     networks:
       - public
       - backend
