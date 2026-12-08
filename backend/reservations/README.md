@@ -97,15 +97,13 @@ All errors are JSON like `{ "error": "reservation not found" }`.
 ## Validation
 
 - screeningId: at least 1
-- seats: 1 to 10 seats, row and number 1 to 50, the same seat only once
+- seats: 1 to 10 seats, row and number 1 to 50, the same seat only once (the real hall size is checked by screenings)
 
 A bad value returns 400, for example `{ "error": "seats: must have 1 to 10 seats" }`.
 
 ## Calls to other services
 
-Before booking the service calls `GET {SCREENINGS_URL}/screenings/{id}`.
-If screenings answers 404 the reservation returns 404 `screening not found`.
-If screenings is not running, it only logs a warning and the booking still works.
+The seats are also booked in the screenings service with the caller's X-User-Id and X-User-Role: `POST {SCREENINGS_URL}/screenings/{id}/bookings` on create, `PUT .../bookings/{reservationId}` when seats change or one is removed, and `DELETE .../bookings/{reservationId}` on cancel. Screenings checks the hall size (400), the screening (404) and free seats (409), we pass its error on. If screenings is not running the answer is 503 and nothing is saved.
 
 After a reservation is created, paid or cancelled the service calls `POST {NOTIFICATIONS_URL}/notifications` with `{ userId, type, message }`.
 The type is `reservation_created`, `reservation_paid` or `reservation_cancelled`.
@@ -118,7 +116,7 @@ cargo test
 ```
 
 Unit tests cover the seat rules, the user headers and the access rules in the service. Endpoint tests in `src/endpoint_tests.rs` call the router directly and do not need a database.
-Two tests need the dev database (start it with the dev menu first):
+The tests marked `#[ignore]` need the dev database (start it with the dev menu first). They start a small fake screenings service by themselves:
 
 ```powershell
 $env:TEST_DB_URL = "postgres://m3d_reservations:changeme@localhost:5435/m3d_reservations"

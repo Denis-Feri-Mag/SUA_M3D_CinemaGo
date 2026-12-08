@@ -206,7 +206,7 @@
           "reservations"
         ],
         "summary": "Book seats",
-        "description": "Creates a reservation for the logged in user with status `pending`.\n\n**Who can call it:** any logged in user. The reservation always belongs to the caller.\n\n**Rules:**\n- 1 to 10 seats, row and number 1 to 50, the same seat only once in the list.\n- The service asks the screenings service (`GET /screenings/{id}`) if the screening exists. If screenings answers 404, the booking fails with 404. If screenings is not reachable, the check is skipped and the booking still works.\n- All seats are saved together. If one seat is already taken by a pending or paid reservation, nothing is saved and the answer is 409.",
+        "description": "Creates a reservation for the logged in user with status `pending`.\n\n**Who can call it:** any logged in user. The reservation always belongs to the caller.\n\n**Rules:**\n- 1 to 10 seats, row and number 1 to 50, the same seat only once in the list.\n- The seats are also booked in the screenings service (`POST /screenings/{id}/bookings`), it checks that the screening exists (404), that every seat is in the hall (400) and still free (409). If screenings is not reachable the answer is 503.\n- All seats are saved together. If one seat is already taken by a pending or paid reservation, nothing is saved and the answer is 409.",
         "operationId": "create_reservation",
         "parameters": [
           {
@@ -311,6 +311,12 @@
                       "error": "seats: the same seat is listed twice"
                     }
                   },
+                  "Seat not in the hall": {
+                    "summary": "The screenings service says the hall has no such seat",
+                    "value": {
+                      "error": "seat row 30 number 1 does not exist in this screening"
+                    }
+                  },
                   "Seat out of range": {
                     "summary": "Row or number is not 1 to 50",
                     "value": {
@@ -395,6 +401,19 @@
                 },
                 "example": {
                   "error": "database error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The screenings service is not reachable, nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "screenings service is not available, try again later"
                 }
               }
             }
@@ -617,7 +636,7 @@
           "reservations"
         ],
         "summary": "Change the seats of a reservation",
-        "description": "Replaces all seats of a reservation with the seats in the body. The screening stays the same.\n\n**Who can call it:** the user who made the reservation, or an admin.\n\n**Rules:**\n- Only `pending` reservations can be changed, paid or cancelled ones return 409.\n- Same seat rules as booking: 1 to 10 seats, row and number 1 to 50, no seat twice.\n- Old seats are freed and new seats are taken in one step. Keeping some of the old seats in the list is fine. If a new seat is taken by someone else, nothing changes and the answer is 409.\n- Seats get new ids.",
+        "description": "Replaces all seats of a reservation with the seats in the body. The screening stays the same.\n\n**Who can call it:** the user who made the reservation, or an admin.\n\n**Rules:**\n- Only `pending` reservations can be changed, paid or cancelled ones return 409.\n- Same seat rules as booking: 1 to 10 seats, row and number 1 to 50, no seat twice.\n- The new seats are also changed in the screenings service, it checks the hall size and free seats like on booking.\n- Old seats are freed and new seats are taken in one step. Keeping some of the old seats in the list is fine. If a new seat is taken by someone else, nothing changes and the answer is 409.\n- Seats get new ids.",
         "operationId": "update_reservation",
         "parameters": [
           {
@@ -844,6 +863,19 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The screenings service is not reachable, nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "screenings service is not available, try again later"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -977,6 +1009,19 @@
                 },
                 "example": {
                   "error": "database error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The screenings service is not reachable, nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "screenings service is not available, try again later"
                 }
               }
             }
@@ -1316,6 +1361,19 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The screenings service is not reachable, nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "screenings service is not available, try again later"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1522,6 +1580,19 @@
                 },
                 "example": {
                   "error": "database error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The screenings service is not reachable, nothing was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "screenings service is not available, try again later"
                 }
               }
             }

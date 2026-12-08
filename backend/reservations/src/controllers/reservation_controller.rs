@@ -120,7 +120,7 @@ pub async fn get_taken_seats(
 **Who can call it:** any logged in user. The reservation always belongs to the caller.\n\n\
 **Rules:**\n\
 - 1 to 10 seats, row and number 1 to 50, the same seat only once in the list.\n\
-- The service asks the screenings service (`GET /screenings/{id}`) if the screening exists. If screenings answers 404, the booking fails with 404. If screenings is not reachable, the check is skipped and the booking still works.\n\
+- The seats are also booked in the screenings service (`POST /screenings/{id}/bookings`), it checks that the screening exists (404), that every seat is in the hall (400) and still free (409). If screenings is not reachable the answer is 503.\n\
 - All seats are saved together. If one seat is already taken by a pending or paid reservation, nothing is saved and the answer is 409.",
     security(("bearerAuth" = [])),
     params(UserHeaders),
@@ -136,6 +136,7 @@ pub async fn get_taken_seats(
             ("Missing seats" = (summary = "Empty seat list or more than 10 seats", value = json!({ "error": "seats: must have 1 to 10 seats" }))),
                 ("Seat out of range" = (summary = "Row or number is not 1 to 50", value = json!({ "error": "seats: row and number must be 1 to 50" }))),
                 ("Same seat twice" = (summary = "A seat is listed more than once", value = json!({ "error": "seats: the same seat is listed twice" }))),
+                ("Seat not in the hall" = (summary = "The screenings service says the hall has no such seat", value = json!({ "error": "seat row 30 number 1 does not exist in this screening" }))),
                 ("Bad JSON" = (summary = "The body is not valid JSON", value = json!({ "error": "Failed to parse the request body as JSON: key must be a string at line 1 column 2" })))
         )),
         (status = 401, description = "No logged in user: the X-User-Id or X-User-Role header is missing or invalid. Through the gateway this means the bearer token is missing, expired or invalid (that 401 comes from the users service).", body = ErrorResponse, example = json!({ "error": "missing or invalid user" })),
@@ -143,6 +144,7 @@ pub async fn get_taken_seats(
         (status = 409, description = "At least one seat is already taken on this screening.", body = ErrorResponse, example = json!({ "error": "seat already taken" })),
         (status = 415, description = "The body is not sent as JSON (missing `Content-Type: application/json`).", body = ErrorResponse, example = json!({ "error": "Expected request with `Content-Type: application/json`" })),
         (status = 422, description = "The JSON is valid but a field is missing or has the wrong type.", body = ErrorResponse, example = json!({ "error": "Failed to deserialize the JSON body into the target type: missing field `seats` at line 1 column 17" })),
+        (status = 503, description = "The screenings service is not reachable, nothing was changed.", body = ErrorResponse, example = json!({ "error": "screenings service is not available, try again later" })),
         (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
     )
 )]
@@ -166,6 +168,7 @@ pub async fn create_reservation(
 **Rules:**\n\
 - Only `pending` reservations can be changed, paid or cancelled ones return 409.\n\
 - Same seat rules as booking: 1 to 10 seats, row and number 1 to 50, no seat twice.\n\
+- The new seats are also changed in the screenings service, it checks the hall size and free seats like on booking.\n\
 - Old seats are freed and new seats are taken in one step. Keeping some of the old seats in the list is fine. If a new seat is taken by someone else, nothing changes and the answer is 409.\n\
 - Seats get new ids.",
     security(("bearerAuth" = [])),
@@ -193,6 +196,7 @@ pub async fn create_reservation(
         )),
         (status = 415, description = "The body is not sent as JSON (missing `Content-Type: application/json`).", body = ErrorResponse, example = json!({ "error": "Expected request with `Content-Type: application/json`" })),
         (status = 422, description = "The JSON is valid but a field is missing or has the wrong type.", body = ErrorResponse, example = json!({ "error": "Failed to deserialize the JSON body into the target type: missing field `seats` at line 1 column 17" })),
+        (status = 503, description = "The screenings service is not reachable, nothing was changed.", body = ErrorResponse, example = json!({ "error": "screenings service is not available, try again later" })),
         (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
     )
 )]
@@ -268,6 +272,7 @@ An unknown status returns 400. Setting the status to `cancelled` also frees the 
         (status = 404, description = "No reservation with this id.", body = ErrorResponse, example = json!({ "error": "reservation not found" })),
         (status = 415, description = "The body is not sent as JSON (missing `Content-Type: application/json`).", body = ErrorResponse, example = json!({ "error": "Expected request with `Content-Type: application/json`" })),
         (status = 422, description = "The JSON is valid but a field is missing or has the wrong type.", body = ErrorResponse, example = json!({ "error": "Failed to deserialize the JSON body into the target type: missing field `status` at line 1 column 2" })),
+        (status = 503, description = "The screenings service is not reachable, nothing was changed.", body = ErrorResponse, example = json!({ "error": "screenings service is not available, try again later" })),
         (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
     )
 )]
@@ -301,6 +306,7 @@ Pending and paid reservations can be cancelled (refunds for paid ones come with 
         (status = 403, description = "The reservation belongs to another user and you are not an admin.", body = ErrorResponse, example = json!({ "error": "not allowed" })),
         (status = 404, description = "No reservation with this id.", body = ErrorResponse, example = json!({ "error": "reservation not found" })),
         (status = 409, description = "The reservation is already cancelled.", body = ErrorResponse, example = json!({ "error": "reservation is already cancelled" })),
+        (status = 503, description = "The screenings service is not reachable, nothing was changed.", body = ErrorResponse, example = json!({ "error": "screenings service is not available, try again later" })),
         (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
     )
 )]
@@ -342,6 +348,7 @@ pub async fn cancel_reservation(
             ("Not pending" = (summary = "Reservation is paid or cancelled", value = json!({ "error": "only pending reservations can be changed" }))),
             ("Last seat" = (summary = "Only one seat left", value = json!({ "error": "cannot remove the last seat, cancel the reservation instead" })))
         )),
+        (status = 503, description = "The screenings service is not reachable, nothing was changed.", body = ErrorResponse, example = json!({ "error": "screenings service is not available, try again later" })),
         (status = 500, description = "Unexpected database error. The details are only in the service log.", body = ErrorResponse, example = json!({ "error": "database error" }))
     )
 )]
