@@ -72,6 +72,15 @@ There is an index on `user_id`, because we always search by user.
 Through Traefik the paths start with `/api`, for example `/api/notifications/user/{userId}`.
 All routes need a token, except `/api/notifications/health`, `/docs` and `/openapi.json`.
 
+### Who may do what
+
+The service reads `X-User-Id` and `X-User-Role` (set by the gateway after the token check) and does not trust anything else.
+
+- A `user` can only read, mark, change and delete their own notifications, and create one for themselves. An `admin` can do all of it for every user.
+- Missing or invalid headers: 401 `missing user headers` / `invalid user headers`. Someone else's notification or user id: 403 `forbidden`.
+- `POST /notifications/broadcast` is admin only (403 for a `user`).
+- `POST /notifications` and `/broadcast` without any `X-User-*` headers are treated as calls from another service (users sends the welcome message, payments the payment notice, directly inside Docker, no headers). Every other route answers 401 without the headers. The gateway always sets the headers for a person, and the service is not published outside the internal network.
+
 `POST /notifications` body: `userId` (required), `message` (required, 1 to 1000), `title` (optional, 1 to 100), `type` (optional, lowercase letters and `_`, default `info`).
 If `title` is missing the type is used (`welcome` becomes `Welcome`), because the users service sends a welcome message without a title:
 
@@ -79,7 +88,7 @@ If `title` is missing the type is used (`welcome` becomes `Welcome`), because th
 { "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e", "type": "welcome", "message": "Welcome to CinemaGo, Mila!" }
 ```
 
-Errors are `{ "error": "..." }`: 400 bad input, 404 not found (or `user does not exist`), 503 `users service unavailable`.
+Errors are `{ "error": "..." }`: 400 bad input, 401/403 see above, 404 not found (or `user does not exist`), 503 `users service unavailable`.
 
 ## How it calls the users service
 
