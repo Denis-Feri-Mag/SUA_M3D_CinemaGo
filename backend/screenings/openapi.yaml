@@ -18,8 +18,9 @@ info:
 
     ## Seats
 
-    Rows are letters (`A` is row 1, at most 26 rows), seats in a row are numbers (at most 50).
-    So seat `C7` is row 3, seat 7. A seat can be booked only once per screening.
+    A seat is `{ "row": 3, "number": 7 }`, the same format as the reservations service.
+    Rows go from 1 to `seatRows` (at most 26), seats in a row from 1 to `seatsPerRow` (at most 50).
+    A seat can be booked only once per screening.
 
     ## Other services
 
@@ -340,8 +341,8 @@ components:
                 properties:
                   takenSeats:
                     type: array
-                    items: { type: string }
-          example: { error: 'seat already taken', takenSeats: ['A2'] }
+                    items: { $ref: '#/components/schemas/Seat' }
+          example: { error: 'seat already taken', takenSeats: [{ row: 1, number: 2 }] }
   schemas:
     Error:
       type: object
@@ -349,9 +350,11 @@ components:
       properties:
         error: { type: string, example: screening not found }
     Seat:
-      type: string
-      pattern: '^[A-Z][1-9][0-9]?$'
-      example: A1
+      type: object
+      required: [row, number]
+      properties:
+        row: { type: integer, minimum: 1, maximum: 26, example: 1 }
+        number: { type: integer, minimum: 1, maximum: 50, example: 2 }
     Screening:
       type: object
       properties:
@@ -396,10 +399,11 @@ components:
         seats:
           type: array
           items:
-            type: object
-            properties:
-              seat: { $ref: '#/components/schemas/Seat' }
-              free: { type: boolean }
+            allOf:
+              - $ref: '#/components/schemas/Seat'
+              - type: object
+                properties:
+                  free: { type: boolean }
     BookingUpdate:
       type: object
       required: [seats]
@@ -410,7 +414,7 @@ components:
           maxItems: 10
           uniqueItems: true
           items: { $ref: '#/components/schemas/Seat' }
-          example: ['A1', 'A2']
+          example: [{ row: 1, number: 1 }, { row: 1, number: 2 }]
     BookingCreate:
       allOf:
         - type: object
@@ -426,4 +430,4 @@ components:
         seats:
           type: array
           items: { $ref: '#/components/schemas/Seat' }
-          example: ['A1', 'A2']
+          example: [{ row: 1, number: 1 }, { row: 1, number: 2 }]

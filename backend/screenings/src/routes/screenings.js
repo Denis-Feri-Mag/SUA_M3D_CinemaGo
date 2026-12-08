@@ -25,9 +25,6 @@ const router = express.Router();
 // We always name the columns we need instead of SELECT *
 const SCREENING_COLUMNS = 'id, movie_id, hall, starts_at, price, seat_rows, seats_per_row, created_at';
 
-// Row letters: row 1 is A, row 2 is B ... row 26 is Z
-const ROW_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-
 // Database row (snake_case) -> JSON answer (camelCase)
 function toScreening(row) {
   return {
@@ -82,29 +79,40 @@ function readScreeningBody(body, isCreate) {
   return screening;
 }
 
-// Checks a list of seats like ["A1", "A2"] against the size of the screening's hall.
-// 1 to 10 seats, every seat must exist and appear only once.
+// Checks a list of seats like [{ "row": 1, "number": 2 }] against the size of the screening's hall.
+// 1 to 10 seats, every seat must exist and appear only once. Returns clean { row, number } objects.
 function readSeats(seats, seatRows, seatsPerRow) {
   if (!Array.isArray(seats) || seats.length < 1 || seats.length > 10) {
-    throw new HttpError(400, 'seats must be a list of 1 to 10 seats like ["A1", "A2"]');
+    throw new HttpError(400, 'seats must be a list of 1 to 10 seats like [{ "row": 1, "number": 2 }]');
   }
+  const clean = [];
+  const seen = new Set();
   for (const seat of seats) {
-    // A letter for the row and a number for the seat, like "A1" or "C12"
-    const match = typeof seat === 'string' ? /^([A-Z])([1-9][0-9]?)$/.exec(seat) : null;
-    const rowIndex = match ? ROW_LETTERS.indexOf(match[1]) : -1;
-    if (!match || rowIndex >= seatRows || Number(match[2]) > seatsPerRow) {
-      throw new HttpError(400, `seat ${JSON.stringify(seat)} does not exist in this screening`);
+    if (seat === null || typeof seat !== 'object' || !Number.isInteger(seat.row) || !Number.isInteger(seat.number)) {
+      throw new HttpError(400, 'every seat must be like { "row": 1, "number": 2 }');
     }
+    const { row, number } = seat;
+    if (row < 1 || row > seatRows || number < 1 || number > seatsPerRow) {
+      throw new HttpError(400, `seat row ${row} number ${number} does not exist in this screening`);
+    }
+    const key = `${row}-${number}`;
+    if (seen.has(key)) {
+      throw new HttpError(400, 'seats must not repeat');
+    }
+    seen.add(key);
+    clean.push({ row, number });
   }
-  if (new Set(seats).size !== seats.length) {
-    throw new HttpError(400, 'seats must not repeat');
-  }
-  return sortSeats(seats);
+  return sortSeats(clean);
 }
 
-// Sorts seats like a hall: A1, A2, A10, B1 (not A1, A10, A2)
+// Sorts seats like a hall: row by row, in a row by seat number
 function sortSeats(seats) {
-  return [...seats].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  return [...seats].sort((a, b) => a.row - b.row || a.number - b.number);
+}
+
+// Database row (seat_row, seat_number) -> { row, number }
+function toSeat(dbRow) {
+  return { row: dbRow.seat_row, number: dbRow.seat_number };
 }
 
 // ---------- small database helpers ----------
@@ -129,22 +137,25 @@ async function lockScreening(client, id) {
 
 // Answers 409 if one of the seats is already booked (by any reservation)
 async function checkSeatsAreFree(client, screeningId, seats) {
+  // unnest turns the two lists into (row, number) pairs
   const result = await client.query(
-    'SELECT seat FROM bookings WHERE screening_id = $1 AND seat = ANY($2::varchar[])',
-    [screeningId, seats],
+    `SELECT seat_row, seat_number FROM bookings
+     WHERE screening_id = $1
+       AND (seat_row, seat_number) IN (SELECT * FROM unnest($2::int[], $3::int[]))`,
+    [screeningId, seats.map((s) => s.row), seats.map((s) => s.number)],
   );
   if (result.rowCount > 0) {
-    const takenSeats = sortSeats(result.rows.map((row) => row.seat));
+    const takenSeats = sortSeats(result.rows.map(toSeat));
     throw new HttpError(409, 'seat already taken', { takenSeats });
   }
 }
 
-// Saves all seats of a reservation with one INSERT (unnest turns the list into rows)
+// Saves all seats of a reservation with one INSERT (unnest turns the two lists into rows)
 async function insertSeats(client, screeningId, reservationId, seats) {
   await client.query(
-    `INSERT INTO bookings (screening_id, reservation_id, seat)
-     SELECT $1, $2, unnest($3::varchar[])`,
-    [screeningId, reservationId, seats],
+    `INSERT INTO bookings (screening_id, reservation_id, seat_row, seat_number)
+     SELECT $1, $2, seat_row, seat_number FROM unnest($3::int[], $4::int[]) AS s (seat_row, seat_number)`,
+    [screeningId, reservationId, seats.map((s) => s.row), seats.map((s) => s.number)],
   );
 }
 
@@ -199,15 +210,14 @@ router.get('/:id/seats', asyncHandler(async (req, res) => {
   }
   const { seat_rows: seatRows, seats_per_row: seatsPerRow } = screeningResult.rows[0];
 
-  const bookedResult = await pool.query('SELECT seat FROM bookings WHERE screening_id = $1', [id]);
-  const booked = new Set(bookedResult.rows.map((row) => row.seat));
+  const bookedResult = await pool.query('SELECT seat_row, seat_number FROM bookings WHERE screening_id = $1', [id]);
+  const booked = new Set(bookedResult.rows.map((r) => `${r.seat_row}-${r.seat_number}`));
 
-  // Build the whole hall: A1, A2 ... B1 ...
+  // Build the whole hall: row 1 seat 1, row 1 seat 2 ... row 2 seat 1 ...
   const seats = [];
-  for (let row = 0; row < seatRows; row++) {
+  for (let row = 1; row <= seatRows; row++) {
     for (let number = 1; number <= seatsPerRow; number++) {
-      const seat = `${ROW_LETTERS[row]}${number}`;
-      seats.push({ seat, free: !booked.has(seat) });
+      seats.push({ row, number, free: !booked.has(`${row}-${number}`) });
     }
   }
 
@@ -225,7 +235,7 @@ router.get('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
   const reservationId = requireId(req.params.reservationId, 'reservationId');
 
   const result = await pool.query(
-    'SELECT seat FROM bookings WHERE screening_id = $1 AND reservation_id = $2',
+    'SELECT seat_row, seat_number FROM bookings WHERE screening_id = $1 AND reservation_id = $2',
     [id, reservationId],
   );
   if (result.rowCount === 0) {
@@ -235,7 +245,7 @@ router.get('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
   res.json({
     screeningId: id,
     reservationId,
-    seats: sortSeats(result.rows.map((row) => row.seat)),
+    seats: sortSeats(result.rows.map(toSeat)),
   });
 }));
 

@@ -174,8 +174,9 @@ test('GET /screenings/:id/seats shows the whole hall', async () => {
   assert.equal(result.body.screeningId, screening.id);
   assert.equal(result.body.totalSeats, 40);
   assert.equal(result.body.freeSeats, 40);
-  assert.deepEqual(result.body.seats[0], { seat: 'A1', free: true });
-  assert.equal(result.body.seats.at(-1).seat, 'E8');
+  assert.deepEqual(result.body.seats[0], { row: 1, number: 1, free: true });
+  assert.deepEqual(result.body.seats[8], { row: 2, number: 1, free: true }, 'row by row');
+  assert.deepEqual(result.body.seats.at(-1), { row: 5, number: 8, free: true });
   expectError(await call('GET', '/screenings/2147483647/seats'), 404, 'screening not found');
 });
 
@@ -197,47 +198,53 @@ test('only an admin can create, change and delete screenings', async () => {
 
 test('booking, changing and freeing seats needs a logged in user', async () => {
   const url = `/screenings/${small.id}/bookings`;
-  expectError(await call('POST', url, { reservationId: resA, seats: ['A1'] }, {}), 401, 'authentication required');
-  expectError(await call('PUT', `${url}/${resA}`, { seats: ['A1'] }, {}), 401, 'authentication required');
+  expectError(await call('POST', url, { reservationId: resA, seats: [{ row: 1, number: 1 }] }, {}), 401, 'authentication required');
+  expectError(await call('PUT', `${url}/${resA}`, { seats: [{ row: 1, number: 1 }] }, {}), 401, 'authentication required');
   expectError(await call('DELETE', `${url}/${resA}`, undefined, {}), 401, 'authentication required');
   assert.equal((await call('GET', `/screenings/${small.id}/seats`, undefined, {})).body.freeSeats, 6, 'GET needs no user');
 });
 
 test('POST /screenings/:id/bookings books seats', async () => {
-  const result = await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resA, seats: ['B1', 'A2', 'A1'] }, USER);
+  const result = await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resA, seats: [{ row: 2, number: 1 }, { row: 1, number: 2 }, { row: 1, number: 1 }] }, USER);
   expectStatus(result, 201);
   assert.equal(result.headers.get('location'), `/screenings/${small.id}/bookings/${resA}`);
-  assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: ['A1', 'A2', 'B1'] });
+  assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: [{ row: 1, number: 1 }, { row: 1, number: 2 }, { row: 2, number: 1 }] });
 
   const seats = (await call('GET', `/screenings/${small.id}/seats`)).body;
   assert.equal(seats.freeSeats, 3);
-  assert.deepEqual(seats.seats.filter((s) => !s.free).map((s) => s.seat), ['A1', 'A2', 'B1']);
+  assert.deepEqual(seats.seats.filter((s) => !s.free).map(({ row, number }) => ({ row, number })), [{ row: 1, number: 1 }, { row: 1, number: 2 }, { row: 2, number: 1 }]);
 });
 
 test('POST /screenings/:id/bookings refuses taken seats and bad input', async () => {
-  const taken = await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resB, seats: ['A3', 'A2', 'B1'] });
+  const taken = await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resB, seats: [{ row: 1, number: 3 }, { row: 1, number: 2 }, { row: 2, number: 1 }] });
   expectError(taken, 409, 'seat already taken');
-  assert.deepEqual(taken.body.takenSeats, ['A2', 'B1']);
+  assert.deepEqual(taken.body.takenSeats, [{ row: 1, number: 2 }, { row: 2, number: 1 }]);
   assert.equal((await call('GET', `/screenings/${small.id}/seats`)).body.freeSeats, 3, 'A3 was not booked either');
 
-  expectError(await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resA, seats: ['B3'] }),
+  expectError(await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resA, seats: [{ row: 2, number: 3 }] }),
     409, 'reservation already has seats in this screening');
 
   const url = `/screenings/${small.id}/bookings`;
-  expectError(await call('POST', url, { reservationId: resB, seats: ['C1'] }), 400, 'seat "C1" does not exist in this screening');
-  expectError(await call('POST', url, { reservationId: resB, seats: ['A4'] }), 400, 'seat "A4" does not exist in this screening');
-  expectError(await call('POST', url, { reservationId: resB, seats: ['a3'] }), 400, 'seat "a3" does not exist in this screening');
-  expectError(await call('POST', url, { reservationId: resB, seats: ['A3', 'A3'] }), 400, 'seats must not repeat');
-  expectError(await call('POST', url, { reservationId: resB, seats: [] }), 400, 'seats must be a list of 1 to 10 seats like ["A1", "A2"]');
-  expectError(await call('POST', url, { reservationId: 'x', seats: ['A3'] }), 400, 'reservationId must be a positive integer');
-  expectError(await call('POST', '/screenings/2147483647/bookings', { reservationId: resB, seats: ['A1'] }), 404, 'screening not found');
+  expectError(await call('POST', url, { reservationId: resB, seats: [{ row: 3, number: 1 }] }), 400, 'seat row 3 number 1 does not exist in this screening');
+  expectError(await call('POST', url, { reservationId: resB, seats: [{ row: 1, number: 4 }] }), 400, 'seat row 1 number 4 does not exist in this screening');
+  expectError(await call('POST', url, { reservationId: resB, seats: [{ row: 0, number: 1 }] }), 400, 'seat row 0 number 1 does not exist in this screening');
+  const badSeat = 'every seat must be like { "row": 1, "number": 2 }';
+  expectError(await call('POST', url, { reservationId: resB, seats: ['A3'] }), 400, badSeat);
+  expectError(await call('POST', url, { reservationId: resB, seats: [{ row: 1 }] }), 400, badSeat);
+  expectError(await call('POST', url, { reservationId: resB, seats: [{ row: '1', number: 3 }] }), 400, badSeat);
+  expectError(await call('POST', url, { reservationId: resB, seats: [{ row: 1.5, number: 3 }] }), 400, badSeat);
+  expectError(await call('POST', url, { reservationId: resB, seats: [null] }), 400, badSeat);
+  expectError(await call('POST', url, { reservationId: resB, seats: [{ row: 1, number: 3 }, { row: 1, number: 3 }] }), 400, 'seats must not repeat');
+  expectError(await call('POST', url, { reservationId: resB, seats: [] }), 400, 'seats must be a list of 1 to 10 seats like [{ "row": 1, "number": 2 }]');
+  expectError(await call('POST', url, { reservationId: 'x', seats: [{ row: 1, number: 3 }] }), 400, 'reservationId must be a positive integer');
+  expectError(await call('POST', '/screenings/2147483647/bookings', { reservationId: resB, seats: [{ row: 1, number: 1 }] }), 404, 'screening not found');
 });
 
 test('two bookings for the same seat at the same time: only one wins', async () => {
   const url = `/screenings/${small.id}/bookings`;
   const results = await Promise.all([
-    call('POST', url, { reservationId: resB, seats: ['A3'] }),
-    call('POST', url, { reservationId: resC, seats: ['A3'] }),
+    call('POST', url, { reservationId: resB, seats: [{ row: 1, number: 3 }] }),
+    call('POST', url, { reservationId: resC, seats: [{ row: 1, number: 3 }] }),
   ]);
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409], results.map((r) => r.text).join(' | '));
   // Free A3 again for the next tests
@@ -248,7 +255,7 @@ test('two bookings for the same seat at the same time: only one wins', async () 
 test('GET /screenings/:id/bookings/:reservationId', async () => {
   const result = await call('GET', `/screenings/${small.id}/bookings/${resA}`);
   expectStatus(result, 200);
-  assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: ['A1', 'A2', 'B1'] });
+  assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: [{ row: 1, number: 1 }, { row: 1, number: 2 }, { row: 2, number: 1 }] });
   expectError(await call('GET', `/screenings/${small.id}/bookings/${resB}`), 404, 'booking not found');
   expectError(await call('GET', `/screenings/2147483647/bookings/${resA}`), 404, 'screening not found');
   expectError(await call('GET', `/screenings/${small.id}/bookings/abc`), 400, 'reservationId must be a positive integer');
@@ -256,21 +263,21 @@ test('GET /screenings/:id/bookings/:reservationId', async () => {
 
 test('PUT /screenings/:id/bookings/:reservationId replaces the seats', async () => {
   // Keeps A1, gives back A2 and B1, takes B2
-  const result = await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: ['B2', 'A1'] }, USER);
+  const result = await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: [{ row: 2, number: 2 }, { row: 1, number: 1 }] }, USER);
   expectStatus(result, 200);
-  assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: ['A1', 'B2'] });
+  assert.deepEqual(result.body, { screeningId: small.id, reservationId: resA, seats: [{ row: 1, number: 1 }, { row: 2, number: 2 }] });
 
-  expectStatus(await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resB, seats: ['B3'] }), 201);
+  expectStatus(await call('POST', `/screenings/${small.id}/bookings`, { reservationId: resB, seats: [{ row: 2, number: 3 }] }), 201);
 
   // B3 is taken by resB: nothing changes for resA
-  const taken = await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: ['A1', 'B3'] });
+  const taken = await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: [{ row: 1, number: 1 }, { row: 2, number: 3 }] });
   expectError(taken, 409, 'seat already taken');
-  assert.deepEqual(taken.body.takenSeats, ['B3']);
-  assert.deepEqual((await call('GET', `/screenings/${small.id}/bookings/${resA}`)).body.seats, ['A1', 'B2'], 'old seats are kept');
+  assert.deepEqual(taken.body.takenSeats, [{ row: 2, number: 3 }]);
+  assert.deepEqual((await call('GET', `/screenings/${small.id}/bookings/${resA}`)).body.seats, [{ row: 1, number: 1 }, { row: 2, number: 2 }], 'old seats are kept');
 
-  expectError(await call('PUT', `/screenings/${small.id}/bookings/${resC}`, { seats: ['A3'] }), 404, 'booking not found');
-  expectError(await call('PUT', `/screenings/2147483647/bookings/${resA}`, { seats: ['A3'] }), 404, 'screening not found');
-  expectError(await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: ['Z1'] }), 400, 'seat "Z1" does not exist in this screening');
+  expectError(await call('PUT', `/screenings/${small.id}/bookings/${resC}`, { seats: [{ row: 1, number: 3 }] }), 404, 'booking not found');
+  expectError(await call('PUT', `/screenings/2147483647/bookings/${resA}`, { seats: [{ row: 1, number: 3 }] }), 404, 'screening not found');
+  expectError(await call('PUT', `/screenings/${small.id}/bookings/${resA}`, { seats: [{ row: 26, number: 1 }] }), 400, 'seat row 26 number 1 does not exist in this screening');
 });
 
 test('PUT /screenings/:id changes movie, hall, time and price', async () => {

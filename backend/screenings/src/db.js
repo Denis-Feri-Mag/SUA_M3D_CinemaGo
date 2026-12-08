@@ -57,9 +57,10 @@ async function createTables() {
       id             SERIAL PRIMARY KEY,
       screening_id   INT NOT NULL REFERENCES screenings (id) ON DELETE CASCADE,
       reservation_id INT NOT NULL,
-      seat           VARCHAR(4) NOT NULL,
+      seat_row       INT NOT NULL CHECK (seat_row >= 1),
+      seat_number    INT NOT NULL CHECK (seat_number >= 1),
       -- The database itself makes sure one seat is booked only once per screening
-      UNIQUE (screening_id, seat)
+      UNIQUE (screening_id, seat_row, seat_number)
     );
 
     -- Fast search of the seats of one reservation in one screening
