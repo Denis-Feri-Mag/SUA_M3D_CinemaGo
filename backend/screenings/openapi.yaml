@@ -9,7 +9,12 @@ info:
 
     - **Through the Traefik gateway** (server `http://localhost:8080/api`): `GET` requests are public,
       everything else needs `Authorization: Bearer <token>` from `POST /api/users/login` (Authorize button).
-    - **Directly** (server `http://localhost:8083`): no token needed.
+      Traefik checks it and passes `X-User-Id` and `X-User-Role` on to this service.
+    - **Directly** (server `http://localhost:8083`): no token, set `X-User-Id` and `X-User-Role` yourself.
+
+    `GET` needs no user. Creating, changing and deleting screenings needs an admin (403 otherwise).
+    Booking, changing and freeing seats needs a logged in user (the reservations service passes the
+    caller's headers on). Without a logged in user these answer 401.
 
     ## Seats
 
@@ -19,7 +24,7 @@ info:
     ## Other services
 
     `POST /screenings` and `PUT /screenings/{id}` (when the movie changes) call `GET {MOVIES_URL}/movies/{id}`
-    with a 3 second timeout. 404 there gives 400 `movie not found`, no answer gives 503.
+    with a 3 second timeout. 404 there gives 404 `movie not found`, no answer gives 503.
 
     ## Errors
 
@@ -72,6 +77,9 @@ paths:
       summary: Create a screening
       description: The movie must exist in the movies service.
       operationId: createScreening
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -89,6 +97,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Screening' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/MoviesUnavailable' }
   /screenings/{id}:
     parameters:
@@ -110,6 +121,9 @@ paths:
       summary: Change movie, hall, start time and price
       description: The hall size cannot be changed. When movieId changes, the movies service is asked again.
       operationId: updateScreening
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -123,16 +137,23 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Screening' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/MoviesUnavailable' }
     delete:
       tags: [screenings]
       summary: Delete a screening without bookings
       operationId: deleteScreening
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       responses:
         '204': { description: Deleted }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: The screening has booked seats (`screening has bookings`)
@@ -162,6 +183,9 @@ paths:
       summary: Book seats for a reservation
       description: All seats are booked in one transaction, or none of them.
       operationId: createBooking
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -179,6 +203,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Booking' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/BookingConflict' }
   /screenings/{id}/bookings/{reservationId}:
@@ -202,6 +227,9 @@ paths:
       summary: Replace the seats of a reservation
       description: The old seats are freed and the new ones booked in one transaction. If a new seat is taken nothing changes.
       operationId: updateBooking
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -215,16 +243,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Booking' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/BookingConflict' }
     delete:
       tags: [bookings]
       summary: Free the seats of a reservation
       operationId: deleteBooking
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       responses:
         '204': { description: Seats are free again }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
@@ -233,6 +266,18 @@ components:
       scheme: bearer
       description: Only needed through the gateway
   parameters:
+    UserId:
+      name: X-User-Id
+      in: header
+      description: |
+        Id of the logged in user. Through the gateway Traefik sets it from the token
+        (and replaces one sent by the client), on direct calls set it yourself.
+      schema: { type: string, format: uuid, example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e }
+    UserRole:
+      name: X-User-Role
+      in: header
+      description: Role of the logged in user, `user` or `admin`. Set by Traefik like X-User-Id.
+      schema: { type: string, enum: [user, admin] }
     ScreeningId:
       name: id
       in: path
@@ -252,6 +297,18 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
   responses:
+    Unauthorized:
+      description: X-User-Id or X-User-Role is missing or invalid (through the gateway, the token is missing or invalid)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: authentication required }
+    Forbidden:
+      description: '`admin required`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: admin required }
     BadRequest:
       description: Bad path, query or body value, or invalid JSON
       content:
@@ -259,7 +316,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: 'id must be a positive integer' }
     NotFound:
-      description: '`screening not found` or `booking not found`'
+      description: '`screening not found`, `booking not found` or `movie not found`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

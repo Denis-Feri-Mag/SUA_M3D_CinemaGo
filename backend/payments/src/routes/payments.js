@@ -6,6 +6,10 @@
 //   paid     -> paid successfully
 //   failed   -> the card was declined, it can be paid again
 //   refunded -> money given back after it was paid
+//
+// Who may call what: every route needs a logged in user (X-User-Id and X-User-Role, see helpers.js).
+// A user only sees and changes their own payments, an admin sees and changes all of them.
+// Only an admin can refund.
 
 const express = require('express');
 const { pool } = require('../db');
@@ -17,6 +21,9 @@ const {
   requireObject,
   readPaging,
   hasMaxTwoDecimals,
+  UUID,
+  requireUser,
+  requireAdmin,
 } = require('../helpers');
 
 const router = express.Router();
@@ -26,9 +33,6 @@ const PAYMENT_COLUMNS = 'id, reservation_id, user_id, amount, method, status, ca
 
 const STATUSES = ['pending', 'paid', 'failed', 'refunded'];
 const METHODS = ['card', 'paypal'];
-
-// A user id from the users service, like 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Database row (snake_case) -> JSON answer (camelCase)
 function toPayment(row) {
@@ -78,6 +82,15 @@ async function findPayment(id) {
   return result.rows[0];
 }
 
+// Like findPayment, but a user who is not an admin gets 403 for someone else's payment
+async function findOwnPayment(id, user) {
+  const row = await findPayment(id);
+  if (!user.isAdmin && row.user_id !== user.id) {
+    throw new HttpError(403, 'not your payment');
+  }
+  return row;
+}
+
 // Used after an UPDATE/DELETE that changed nothing: was the payment missing (404)
 // or did it have the wrong status (409 with the given message)?
 async function notFoundOrConflict(id, conflictMessage) {
@@ -89,6 +102,7 @@ async function notFoundOrConflict(id, conflictMessage) {
 
 // GET /payments?status=&userId=&page=&pageSize=
 router.get('/', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const { page, pageSize, offset } = readPaging(req.query);
 
   // Build the WHERE part only from the filters that were sent
@@ -101,8 +115,16 @@ router.get('/', asyncHandler(async (req, res) => {
     params.push(req.query.status);
     conditions.push(`status = $${params.length}`);
   }
-  if (req.query.userId !== undefined) {
-    params.push(requireUserId(req.query.userId));
+  let userId = req.query.userId === undefined ? undefined : requireUserId(req.query.userId);
+  if (!user.isAdmin) {
+    // A user only lists their own payments, asking for someone else's is 403
+    if (userId !== undefined && userId !== user.id) {
+      throw new HttpError(403, 'you can only list your own payments');
+    }
+    userId = user.id;
+  }
+  if (userId !== undefined) {
+    params.push(userId);
     conditions.push(`user_id = $${params.length}`);
   }
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -127,38 +149,48 @@ router.get('/', asyncHandler(async (req, res) => {
 // try to read the word "reservation" as a payment id.
 
 // GET /payments/reservation/{reservationId}  all payments of one reservation
+// A user only gets their own payments of that reservation.
 router.get('/reservation/:reservationId', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const reservationId = requireId(req.params.reservationId, 'reservationId');
   const result = await pool.query(
-    `SELECT ${PAYMENT_COLUMNS} FROM payments WHERE reservation_id = $1 ORDER BY id`,
-    [reservationId],
+    `SELECT ${PAYMENT_COLUMNS} FROM payments
+     WHERE reservation_id = $1 AND ($2::uuid IS NULL OR user_id = $2)
+     ORDER BY id`,
+    [reservationId, user.isAdmin ? null : user.id],
   );
   res.json({ reservationId, items: result.rows.map(toPayment) });
 }));
 
 // DELETE /payments/reservation/{reservationId}  delete its pending and failed payments
+// A user only deletes their own payments of that reservation.
 router.delete('/reservation/:reservationId', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const reservationId = requireId(req.params.reservationId, 'reservationId');
   const result = await pool.query(
-    `DELETE FROM payments WHERE reservation_id = $1 AND status IN ('pending', 'failed')`,
-    [reservationId],
+    `DELETE FROM payments
+     WHERE reservation_id = $1 AND status IN ('pending', 'failed') AND ($2::uuid IS NULL OR user_id = $2)`,
+    [reservationId, user.isAdmin ? null : user.id],
   );
   res.json({ reservationId, deleted: result.rowCount });
 }));
 
 // GET /payments/{id}
 router.get('/:id', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const id = requireId(req.params.id, 'id');
-  res.json(toPayment(await findPayment(id)));
+  res.json(toPayment(await findOwnPayment(id, user)));
 }));
 
 // ---------- POST ----------
 
-// POST /payments  create a pending payment for a reservation
+// POST /payments  create a pending payment for a reservation.
+// The payment belongs to the logged in user. A userId in the body is ignored (older clients still send it).
 router.post('/', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const body = requireObject(req.body);
   const reservationId = requireId(body.reservationId, 'reservationId');
-  const userId = requireUserId(body.userId);
+  const userId = user.id;
   const amount = requireAmount(body.amount);
   const method = requireMethod(body.method);
 
@@ -180,8 +212,9 @@ router.post('/', asyncHandler(async (req, res) => {
   res.status(201).location(`/payments/${created.id}`).json(created);
 }));
 
-// POST /payments/{id}/refund  give the money back for a paid payment
+// POST /payments/{id}/refund  give the money back for a paid payment (admin)
 router.post('/:id/refund', asyncHandler(async (req, res) => {
+  requireAdmin(req);
   const id = requireId(req.params.id, 'id');
 
   // The status check is part of the UPDATE, so two refunds at once cannot both work
@@ -208,10 +241,12 @@ router.post('/:id/refund', asyncHandler(async (req, res) => {
 
 // PUT /payments/{id}  change amount and method of a pending payment
 router.put('/:id', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const id = requireId(req.params.id, 'id');
   const body = requireObject(req.body);
   const amount = requireAmount(body.amount);
   const method = requireMethod(body.method);
+  await findOwnPayment(id, user);
 
   const result = await pool.query(
     `UPDATE payments SET amount = $2, method = $3
@@ -228,10 +263,11 @@ router.put('/:id', asyncHandler(async (req, res) => {
 // PUT /payments/{id}/pay  simulate paying a pending or failed payment
 // Card payments need { "cardNumber": "16 digits" }. A card ending in 0000 is declined.
 router.put('/:id/pay', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const id = requireId(req.params.id, 'id');
   const body = requireObject(req.body);
 
-  const current = await findPayment(id);
+  const current = await findOwnPayment(id, user);
   if (current.status !== 'pending' && current.status !== 'failed') {
     throw new HttpError(409, 'only pending or failed payments can be paid');
   }
@@ -280,7 +316,9 @@ router.put('/:id/pay', asyncHandler(async (req, res) => {
 
 // DELETE /payments/{id}  only pending or failed payments
 router.delete('/:id', asyncHandler(async (req, res) => {
+  const user = requireUser(req);
   const id = requireId(req.params.id, 'id');
+  await findOwnPayment(id, user);
   const result = await pool.query(
     `DELETE FROM payments WHERE id = $1 AND status IN ('pending', 'failed')`,
     [id],

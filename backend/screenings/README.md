@@ -22,6 +22,17 @@ Written in Node.js 22 with Express 4 and PostgreSQL (`m3d_screenings`, `pg` conn
 Swagger UI is on `/docs`, the spec on `/openapi.json` and `/openapi.yaml` (source: `openapi.yaml` in this folder).
 Through Traefik the paths start with `/api`, like `http://localhost:8080/api/screenings`. GET is public, the rest needs a token.
 
+## Who can call what
+
+Traefik checks the token with the users service and sends `X-User-Id` and `X-User-Role` to this service
+(it replaces headers with those names sent by the client). Direct calls (dev, tests, other services) set both themselves.
+
+- `GET` needs no user
+- `POST`, `PUT` and `DELETE /screenings/...` (the screening itself) need an admin: 401 `authentication required`
+  without a valid user, 403 `admin required` for a normal user
+- Booking, changing and freeing seats (`/screenings/{id}/bookings/...`) needs a logged in user (401 otherwise).
+  The reservations service passes the caller's headers on
+
 Example bodies:
 
 ```json
@@ -37,8 +48,10 @@ Errors are JSON like `{ "error": "seat already taken" }`:
 
 | Status | When                                                                              |
 |--------|-----------------------------------------------------------------------------------|
-| 400    | bad id, query or body value, invalid JSON, seat that does not exist, `movie not found` |
-| 404    | `screening not found`, `booking not found`, unknown path (`not found`)            |
+| 400    | bad id, query or body value, invalid JSON, seat that does not exist               |
+| 401    | `authentication required` (X-User-Id or X-User-Role missing or invalid)          |
+| 403    | `admin required`                                                                  |
+| 404    | `screening not found`, `booking not found`, `movie not found`, unknown path (`not found`) |
 | 409    | `seat already taken` (+ `takenSeats`), `reservation already has seats in this screening`, `screening has bookings` |
 | 503    | `movies service unavailable`                                                      |
 
@@ -54,7 +67,7 @@ so two requests at the same time cannot take the same seat, and a failed change 
 ## Calls to other services
 
 `POST /screenings` and `PUT /screenings/{id}` (only when movieId changes) call `GET {MOVIES_URL}/movies/{id}`
-with a 3 second timeout: 200 = ok, 404 = 400 `movie not found`, no answer = 503 `movies service unavailable`.
+with a 3 second timeout: 200 = ok, 404 = 404 `movie not found`, no answer = 503 `movies service unavailable`.
 
 The reservations service calls `GET /screenings/{id}` to check that a screening exists.
 
@@ -66,7 +79,8 @@ The reservations service calls `GET /screenings/{id}` to check that a screening 
 - `src/db.js` connection pool (max 5), table creation, transaction helper
 - `src/clients/movies.js` call to the movies service
 - `src/helpers.js` error class and id/paging checks
-- `tests/mock-services.js` fake movies + notifications service, used by `docker-compose.matea-test.yml`
+- `tests/api-test.js` tests for every endpoint, plain Node without a test framework
+- `tests/mock-services.js` fake movies + notifications service, used by the tests and `docker-compose.matea-test.yml`
 
 ## Env variables
 
@@ -97,8 +111,22 @@ docker compose -f docker-compose.matea-test.yml up --build -d --wait
 docker compose -f docker-compose.matea-test.yml down -v
 ```
 
+## Tests
+
+`npm test` starts a fake movies service (`tests/mock-services.js`, movies 1 to 5 exist, 6 answers 500)
+and the service itself on port 18083, then calls every endpoint (200, 201, 204, 400, 404, 409, 503),
+including two bookings for the same seat at the same time. It needs a database:
+`TEST_DB_URL` (or `DB_URL`), default is the dev database on `localhost:5434` (dev menu, option `2`).
+
+```powershell
+cd backend/screenings
+npm test
+```
+
+Against a running service (like `docker-compose.matea-test.yml`): `$env:BASE_URL="http://localhost:8083"; npm test`
+
 ## CI
 
 `.github/workflows/screenings.yml` runs on every PR and push to main that changes this folder:
 it installs the packages, checks the syntax, starts the service with a PostgreSQL database,
-checks `/health`, `/openapi.json` and `/openapi.yaml`, and builds the Docker image.
+checks `/health`, `/openapi.json` and `/openapi.yaml`, runs `npm test` and builds the Docker image.

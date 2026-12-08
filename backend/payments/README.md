@@ -21,15 +21,26 @@ Written in Node.js 22 with Express 4 and PostgreSQL (`m3d_payments`, `pg` connec
 Swagger UI is on `/docs`, the spec on `/openapi.json` and `/openapi.yaml` (source: `openapi.yaml` in this folder).
 Through Traefik the paths start with `/api`, like `http://localhost:8080/api/payments`, and every route needs a token.
 
+## Who can call what
+
+Traefik checks the token with the users service and sends `X-User-Id` and `X-User-Role` to this service
+(it replaces headers with those names sent by the client). Direct calls (dev, tests, other services) set both themselves.
+
+- Every route except `/health` and the docs needs a logged in user, otherwise 401 `authentication required`
+- A new payment belongs to the logged in user (`X-User-Id`). A `userId` in the body is ignored
+- A user only sees and changes their own payments: 403 `not your payment` for someone else's,
+  lists and `/payments/reservation/...` only show (and delete) their own, `?userId=` of someone else is 403
+- An admin sees and changes all payments. Only an admin can refund (403 `admin required`)
+
 Example bodies:
 
 ```json
-POST /payments        { "reservationId": 12, "userId": "3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e", "amount": 17, "method": "card" }
+POST /payments        { "reservationId": 12, "amount": 17, "method": "card" }
 PUT  /payments/7      { "amount": 18.5, "method": "paypal" }
 PUT  /payments/7/pay  { "cardNumber": "4111111111111111" }
 ```
 
-- `userId` is the user UUID from the users service, `amount` is above 0 with at most 2 decimals, `method` is `card` or `paypal`
+- `amount` is above 0 with at most 2 decimals, `method` is `card` or `paypal`
 - Card payments need a 16 digit `cardNumber`, PayPal needs no body. Only the last 4 digits are saved (`cardLast4`)
 - A card ending in `0000` is declined: the payment becomes `failed` and the answer is 402 `{ "error": "payment declined", "payment": {...} }`. It can be paid again
 - `pay` and `refund` answer the payment plus `notificationSent` (true or false)
@@ -40,7 +51,9 @@ Errors are JSON like `{ "error": "payment not found" }`:
 | Status | When                                                                                          |
 |--------|-----------------------------------------------------------------------------------------------|
 | 400    | bad id, query or body value, invalid JSON, bad card number                                     |
+| 401    | `authentication required` (X-User-Id or X-User-Role missing or invalid)                        |
 | 402    | `payment declined`                                                                             |
+| 403    | `not your payment`, `you can only list your own payments`, `admin required` (refund)           |
 | 404    | `payment not found`, unknown path (`not found`)                                                |
 | 409    | `reservation already paid`, `only pending payments can be changed`, `only pending or failed payments can be paid`, `only paid payments can be refunded`, `only pending or failed payments can be deleted` |
 
@@ -64,6 +77,7 @@ and a 3 second timeout. If it fails, the payment still works: a warning is logge
 - `src/db.js` connection pool (max 5) and table creation
 - `src/clients/notifications.js` call to the notifications service
 - `src/helpers.js` error class and id/paging checks
+- `tests/api-test.js` tests for every endpoint, `tests/mock-services.js` a fake notifications service for them
 
 ## Env variables
 
@@ -95,8 +109,20 @@ docker compose -f docker-compose.matea-test.yml up --build -d --wait
 docker compose -f docker-compose.matea-test.yml down -v
 ```
 
+## Tests
+
+`npm test` starts a fake notifications service (`tests/mock-services.js`) and the service itself
+on port 18085, then calls every endpoint (200, 201, 204, 400, 402, 404, 409), including a declined card,
+a failing notifications service and a stopped one. It needs a database:
+`TEST_DB_URL` (or `DB_URL`), default is the dev database on `localhost:5436` (dev menu, option `2`).
+
+```powershell
+cd backend/payments
+npm test
+```
+
 ## CI
 
 `.github/workflows/payments.yml` runs on every PR and push to main that changes this folder:
 it installs the packages, checks the syntax, starts the service with a PostgreSQL database,
-checks `/health`, `/openapi.json` and `/openapi.yaml`, and builds the Docker image.
+checks `/health`, `/openapi.json` and `/openapi.yaml`, runs `npm test` and builds the Docker image.

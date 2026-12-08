@@ -9,7 +9,12 @@ info:
 
     - **Through the Traefik gateway** (server `http://localhost:8080/api`): every route needs
       `Authorization: Bearer <token>` from `POST /api/users/login` (Authorize button).
-    - **Directly** (server `http://localhost:8085`): no token needed.
+      Traefik checks it and passes `X-User-Id` and `X-User-Role` on to this service.
+    - **Directly** (server `http://localhost:8085`): no token, set `X-User-Id` and `X-User-Role` yourself.
+
+    Without a logged in user the service answers 401. A user only sees and changes their own payments
+    (403 otherwise, lists only show their own), an admin sees and changes all of them. Only an admin can refund.
+    A new payment belongs to the logged in user.
 
     ## Status
 
@@ -62,12 +67,14 @@ paths:
       summary: List payments, newest first
       operationId: listPayments
       parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/Status' }
         - name: userId
           in: query
-          description: Only payments of this user
+          description: Only payments of this user. A user who is not an admin can only ask for their own id (403 otherwise).
           schema: { type: string, format: uuid }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
@@ -78,10 +85,16 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [payments]
       summary: Create a pending payment for a reservation
+      description: The payment belongs to the logged in user (X-User-Id). A `userId` in the body is ignored.
       operationId: createPayment
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       requestBody:
         required: true
         content:
@@ -98,6 +111,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
           description: '`reservation already paid`'
           content:
@@ -109,7 +123,11 @@ paths:
     get:
       tags: [payments]
       summary: All payments of one reservation
+      description: A user who is not an admin only gets their own payments.
       operationId: getReservationPayments
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
           description: The payments, oldest first (empty list if there are none)
@@ -123,11 +141,15 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Payment' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     delete:
       tags: [payments]
       summary: Delete the pending and failed payments of a reservation
-      description: Paid and refunded payments stay.
+      description: Paid and refunded payments stay. A user who is not an admin only deletes their own payments.
       operationId: deleteReservationPayments
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
           description: How many payments were deleted
@@ -139,6 +161,7 @@ paths:
                   reservationId: { type: integer, example: 12 }
                   deleted: { type: integer, example: 2 }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /payments/{id}:
     parameters:
       - $ref: '#/components/parameters/PaymentId'
@@ -146,6 +169,9 @@ paths:
       tags: [payments]
       summary: Get one payment
       operationId: getPayment
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
           description: The payment
@@ -153,11 +179,16 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [payments]
       summary: Change amount and method of a pending payment
       operationId: updatePayment
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       requestBody:
         required: true
         content:
@@ -170,6 +201,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`only pending payments can be changed`'
@@ -180,9 +213,14 @@ paths:
       tags: [payments]
       summary: Delete a pending or failed payment
       operationId: deletePayment
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       responses:
         '204': { description: Deleted }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`only pending or failed payments can be deleted`'
@@ -199,6 +237,9 @@ paths:
         Card payments need `cardNumber` (16 digits), PayPal payments need no body fields.
         A card ending in `0000` is declined: the payment becomes `failed` and the answer is 402.
       operationId: payPayment
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       requestBody:
         required: false
         content:
@@ -211,6 +252,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentWithNotification' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '402':
           description: '`payment declined`, the payment is now `failed`'
           content:
@@ -231,8 +274,11 @@ paths:
       - $ref: '#/components/parameters/PaymentId'
     post:
       tags: [payments]
-      summary: Refund a paid payment
+      summary: Refund a paid payment (admin)
       operationId: refundPayment
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
           description: Refunded, the notification was sent if `notificationSent` is true
@@ -240,6 +286,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentWithNotification' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`only paid payments can be refunded`'
@@ -253,6 +301,18 @@ components:
       scheme: bearer
       description: Only needed through the gateway
   parameters:
+    UserId:
+      name: X-User-Id
+      in: header
+      description: |
+        Id of the logged in user. Through the gateway Traefik sets it from the token
+        (and replaces one sent by the client), on direct calls set it yourself.
+      schema: { type: string, format: uuid, example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e }
+    UserRole:
+      name: X-User-Role
+      in: header
+      description: Role of the logged in user, `user` or `admin`. Set by Traefik like X-User-Id.
+      schema: { type: string, enum: [user, admin] }
     PaymentId:
       name: id
       in: path
@@ -272,6 +332,18 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
   responses:
+    Unauthorized:
+      description: X-User-Id or X-User-Role is missing or invalid (through the gateway, the token is missing or invalid)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: authentication required }
+    Forbidden:
+      description: '`admin required`, `not your payment` or `you can only list your own payments`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: admin required }
     BadRequest:
       description: Bad path, query or body value, or invalid JSON
       content:
@@ -332,10 +404,9 @@ components:
     PaymentCreate:
       allOf:
         - type: object
-          required: [reservationId, userId]
+          required: [reservationId]
           properties:
             reservationId: { type: integer, minimum: 1, example: 12 }
-            userId: { type: string, format: uuid, example: 3f6c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e }
         - $ref: '#/components/schemas/PaymentUpdate'
     PayRequest:
       type: object
