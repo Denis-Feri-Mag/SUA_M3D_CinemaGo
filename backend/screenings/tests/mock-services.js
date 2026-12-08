@@ -1,16 +1,21 @@
 // Tiny fake of the movies and notifications services, only for testing
-// screenings and payments before the real services exist.
-// Plain Node, no packages. Used by docker-compose.matea-test.yml in the repo root.
+// screenings and payments without the real services.
+// Plain Node, no packages. Used by tests/api-test.js and by docker-compose.matea-test.yml in the repo root.
 //
-//   GET    /movies/{id}     movies 1 to 5 exist (200), every other id gives 404
+//   GET    /movies/{id}     movies 1 to 5 exist (200), movie 6 answers 500 (movies is broken),
+//                           every other id gives 404
 //   POST   /notifications   saves { userId, title, message }, answers 201
 //                           userId 00000000-0000-0000-0000-000000000000 answers 500 (to test failures)
 //   GET    /notifications   the saved notifications, ?userId= filters them
 //   GET    /health          { status: "ok" }
+//
+// Run it alone (for Docker):  node tests/mock-services.js   (port PORT, default 8080)
+// api-test.js starts it by itself.
 
 const http = require('http');
 
-const PORT = Number(process.env.PORT) || 8080;
+const UNKNOWN_MOVIE = 99;
+const BROKEN_MOVIE = 6;
 const FAILING_USER = '00000000-0000-0000-0000-000000000000';
 const notifications = [];
 
@@ -19,9 +24,9 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-const server = http.createServer((req, res) => {
+function handler(req, res) {
   const url = new URL(req.url, 'http://mock');
-  console.log(`${req.method} ${req.url}`);
+  if (require.main === module) console.log(`${req.method} ${req.url}`);
 
   if (req.method === 'GET' && url.pathname === '/health') {
     return sendJson(res, 200, { status: 'ok' });
@@ -32,6 +37,9 @@ const server = http.createServer((req, res) => {
     const id = Number(movieMatch[1]);
     if (id >= 1 && id <= 5) {
       return sendJson(res, 200, { id, title: `Test movie ${id}` });
+    }
+    if (id === BROKEN_MOVIE) {
+      return sendJson(res, 500, { error: 'database error' });
     }
     return sendJson(res, 404, { error: 'movie not found' });
   }
@@ -62,7 +70,21 @@ const server = http.createServer((req, res) => {
   }
 
   return sendJson(res, 404, { error: 'not found' });
-});
+}
 
-server.listen(PORT, () => console.log(`mock movies + notifications on port ${PORT}`));
-process.on('SIGTERM', () => server.close(() => process.exit(0)));
+function startMock(port) {
+  return new Promise((resolve) => {
+    const server = http.createServer(handler);
+    server.listen(port, () => resolve(server));
+  });
+}
+
+module.exports = { startMock, notifications, UNKNOWN_MOVIE, BROKEN_MOVIE, FAILING_USER };
+
+if (require.main === module) {
+  const port = Number(process.env.PORT) || 8080;
+  startMock(port).then((server) => {
+    console.log(`mock movies + notifications on port ${port}`);
+    process.on('SIGTERM', () => server.close(() => process.exit(0)));
+  });
+}

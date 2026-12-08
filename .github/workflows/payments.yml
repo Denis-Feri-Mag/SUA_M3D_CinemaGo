@@ -62,6 +62,10 @@ jobs:
           curl -sf http://localhost:8085/openapi.json > /dev/null
           curl -sf http://localhost:8085/openapi.yaml > /dev/null
 
+      # Starts its own copy of the service with a fake notifications service, then calls every endpoint
+      - name: API tests
+        run: npm test
+
       - name: Service log
         if: always()
         run: cat service.log || true

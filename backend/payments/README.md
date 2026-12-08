@@ -64,6 +64,7 @@ and a 3 second timeout. If it fails, the payment still works: a warning is logge
 - `src/db.js` connection pool (max 5) and table creation
 - `src/clients/notifications.js` call to the notifications service
 - `src/helpers.js` error class and id/paging checks
+- `tests/api-test.js` tests for every endpoint, `tests/mock-services.js` a fake notifications service for them
 
 ## Env variables
 
@@ -95,8 +96,20 @@ docker compose -f docker-compose.matea-test.yml up --build -d --wait
 docker compose -f docker-compose.matea-test.yml down -v
 ```
 
+## Tests
+
+`npm test` starts a fake notifications service (`tests/mock-services.js`) and the service itself
+on port 18085, then calls every endpoint (200, 201, 204, 400, 402, 404, 409), including a declined card,
+a failing notifications service and a stopped one. It needs a database:
+`TEST_DB_URL` (or `DB_URL`), default is the dev database on `localhost:5436` (dev menu, option `2`).
+
+```powershell
+cd backend/payments
+npm test
+```
+
 ## CI
 
 `.github/workflows/payments.yml` runs on every PR and push to main that changes this folder:
 it installs the packages, checks the syntax, starts the service with a PostgreSQL database,
-checks `/health`, `/openapi.json` and `/openapi.yaml`, and builds the Docker image.
+checks `/health`, `/openapi.json` and `/openapi.yaml`, runs `npm test` and builds the Docker image.

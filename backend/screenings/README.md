@@ -66,7 +66,8 @@ The reservations service calls `GET /screenings/{id}` to check that a screening 
 - `src/db.js` connection pool (max 5), table creation, transaction helper
 - `src/clients/movies.js` call to the movies service
 - `src/helpers.js` error class and id/paging checks
-- `tests/mock-services.js` fake movies + notifications service, used by `docker-compose.matea-test.yml`
+- `tests/api-test.js` tests for every endpoint, plain Node without a test framework
+- `tests/mock-services.js` fake movies + notifications service, used by the tests and `docker-compose.matea-test.yml`
 
 ## Env variables
 
@@ -97,8 +98,22 @@ docker compose -f docker-compose.matea-test.yml up --build -d --wait
 docker compose -f docker-compose.matea-test.yml down -v
 ```
 
+## Tests
+
+`npm test` starts a fake movies service (`tests/mock-services.js`, movies 1 to 5 exist, 6 answers 500)
+and the service itself on port 18083, then calls every endpoint (200, 201, 204, 400, 404, 409, 503),
+including two bookings for the same seat at the same time. It needs a database:
+`TEST_DB_URL` (or `DB_URL`), default is the dev database on `localhost:5434` (dev menu, option `2`).
+
+```powershell
+cd backend/screenings
+npm test
+```
+
+Against a running service (like `docker-compose.matea-test.yml`): `$env:BASE_URL="http://localhost:8083"; npm test`
+
 ## CI
 
 `.github/workflows/screenings.yml` runs on every PR and push to main that changes this folder:
 it installs the packages, checks the syntax, starts the service with a PostgreSQL database,
-checks `/health`, `/openapi.json` and `/openapi.yaml`, and builds the Docker image.
+checks `/health`, `/openapi.json` and `/openapi.yaml`, runs `npm test` and builds the Docker image.
