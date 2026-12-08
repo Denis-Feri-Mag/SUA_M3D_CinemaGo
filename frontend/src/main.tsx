@@ -14,9 +14,9 @@ function App(){
  async function choose(s:Screening){
   setShow(s);setSeats([]);setTaken([]);setSeatReady(false);setPage('booking');
   await run(async()=>{
-   const map=await api<{seats:{seat:string;free:boolean}[]}>(`/screenings/${s.id}/seats`);
+   const map=await api<{seats:{row:number;number:number;free:boolean}[]}>(`/screenings/${s.id}/seats`);
    const booked=await api<{seats:Seat[]}>(`/reservations/screenings/${s.id}/seats`);
-   setTaken([...booked.seats,...map.seats.filter(x=>!x.free).map(x=>({row:x.seat.charCodeAt(0)-64,number:Number(x.seat.slice(1))}))]);setSeatReady(true);
+   setTaken([...booked.seats,...map.seats.filter(x=>!x.free).map(x=>({row:x.row,number:x.number}))]);setSeatReady(true);
   });
  }
  async function login(e:React.FormEvent<HTMLFormElement>){
