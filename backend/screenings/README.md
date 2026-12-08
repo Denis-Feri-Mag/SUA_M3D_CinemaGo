@@ -37,8 +37,8 @@ Errors are JSON like `{ "error": "seat already taken" }`:
 
 | Status | When                                                                              |
 |--------|-----------------------------------------------------------------------------------|
-| 400    | bad id, query or body value, invalid JSON, seat that does not exist, `movie not found` |
-| 404    | `screening not found`, `booking not found`, unknown path (`not found`)            |
+| 400    | bad id, query or body value, invalid JSON, seat that does not exist               |
+| 404    | `screening not found`, `booking not found`, `movie not found`, unknown path (`not found`) |
 | 409    | `seat already taken` (+ `takenSeats`), `reservation already has seats in this screening`, `screening has bookings` |
 | 503    | `movies service unavailable`                                                      |
 
@@ -54,7 +54,7 @@ so two requests at the same time cannot take the same seat, and a failed change 
 ## Calls to other services
 
 `POST /screenings` and `PUT /screenings/{id}` (only when movieId changes) call `GET {MOVIES_URL}/movies/{id}`
-with a 3 second timeout: 200 = ok, 404 = 400 `movie not found`, no answer = 503 `movies service unavailable`.
+with a 3 second timeout: 200 = ok, 404 = 404 `movie not found`, no answer = 503 `movies service unavailable`.
 
 The reservations service calls `GET /screenings/{id}` to check that a screening exists.
 

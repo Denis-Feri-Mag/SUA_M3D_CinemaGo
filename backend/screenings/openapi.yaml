@@ -19,7 +19,7 @@ info:
     ## Other services
 
     `POST /screenings` and `PUT /screenings/{id}` (when the movie changes) call `GET {MOVIES_URL}/movies/{id}`
-    with a 3 second timeout. 404 there gives 400 `movie not found`, no answer gives 503.
+    with a 3 second timeout. 404 there gives 404 `movie not found`, no answer gives 503.
 
     ## Errors
 
@@ -89,6 +89,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Screening' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/MoviesUnavailable' }
   /screenings/{id}:
     parameters:
@@ -259,7 +260,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: 'id must be a positive integer' }
     NotFound:
-      description: '`screening not found` or `booking not found`'
+      description: '`screening not found`, `booking not found` or `movie not found`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

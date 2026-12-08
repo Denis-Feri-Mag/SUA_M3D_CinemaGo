@@ -7,7 +7,7 @@ const { HttpError } = require('../helpers');
 const TIMEOUT_MS = 3000;
 
 // Asks the movies service if the movie exists: GET /movies/{id}.
-// 200 = exists, 404 = 400 "movie not found" for our client,
+// 200 = exists, 404 = 404 "movie not found" for our client,
 // no answer or another status = 503 "movies service unavailable".
 async function checkMovieExists(movieId) {
   const url = `${process.env.MOVIES_URL}/movies/${movieId}`;
@@ -25,7 +25,7 @@ async function checkMovieExists(movieId) {
   await response.text().catch(() => '');
 
   if (response.status === 404) {
-    throw new HttpError(400, 'movie not found');
+    throw new HttpError(404, 'movie not found');
   }
   if (!response.ok) {
     console.warn(`warning: movies service answered ${response.status} for ${url}`);
