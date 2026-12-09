@@ -1,0 +1,439 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "CinemaGo logs service",
+    "description": "Logs service of CinemaGo. Every service sends its logs to RabbitMQ (exchange `cinemago-logs`, queue `cinemago-logs-queue`). This service pulls them from the queue, saves them in its database and shows them by date.\n\n## How to call it\n\n- **Through the Traefik gateway** (server `http://localhost:8080/api`): log in as admin with `POST /api/users/login`, then send `Authorization: Bearer <token>`. Traefik checks the token and passes `X-User-Id` and `X-User-Role` on.\n- **Directly** (server `http://localhost:8088`): set `X-User-Id` and `X-User-Role: admin` yourself.\n\nAll `/logs` endpoints are for admins only (403 for normal users, 401 without a user).\n\n## Correlation id\n\nEvery response has an `X-Correlation-Id` header. Send the same header to follow one call through all services.\n\n## Errors\n\nEvery error from this service is JSON like `{\"error\": \"not allowed\"}`.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080/api",
+      "description": "Through the Traefik gateway (port 8080), use a bearer token"
+    },
+    {
+      "url": "http://localhost:8088",
+      "description": "Direct to the logs service (dev port 8088), set X-User-Id and X-User-Role yourself"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health check",
+        "description": "Returns `{\"status\":\"ok\"}` when the service is running. No token needed. Docker and Traefik use it to know when the service is ready.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Service is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logs": {
+      "post": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Pull logs from RabbitMQ",
+        "description": "Connects to RabbitMQ, takes all messages from the `cinemago-logs-queue` queue and saves them to the database. The queue is empty after this.\n\n**Who can call it:** admin.",
+        "operationId": "pull_logs",
+        "responses": {
+          "200": {
+            "description": "How many logs were saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedResponse"
+                },
+                "example": {
+                  "saved": 42
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No logged in user (X-User-Id or X-User-Role missing). Through the gateway the token is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "missing or invalid user"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You are not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "not allowed"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected database error. The details are only in the service log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "database error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RabbitMQ is not running. Nothing was taken from the queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "rabbitmq is not available, try again later"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Delete all saved logs",
+        "description": "Deletes every log from the database. Logs that are still in RabbitMQ are not touched.\n\n**Who can call it:** admin.",
+        "operationId": "delete_logs",
+        "responses": {
+          "200": {
+            "description": "How many logs were deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResponse"
+                },
+                "example": {
+                  "deleted": 42
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No logged in user (X-User-Id or X-User-Role missing). Through the gateway the token is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "missing or invalid user"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You are not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "not allowed"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected database error. The details are only in the service log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "database error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/logs/{dateFrom}/{dateTo}": {
+      "get": {
+        "tags": [
+          "logs"
+        ],
+        "summary": "Logs between two dates",
+        "description": "Returns the saved logs whose own timestamp is between the two dates, sorted by time.\n\nUse dates like `2026-12-09` (UTC, `dateTo` includes the whole day) or full times like `2026-12-09T10:30:00Z`.\n\n**Who can call it:** admin.",
+        "operationId": "get_logs",
+        "parameters": [
+          {
+            "name": "dateFrom",
+            "in": "path",
+            "description": "Start date or time",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-12-09"
+          },
+          {
+            "name": "dateTo",
+            "in": "path",
+            "description": "End date or time",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-12-09"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logs, can be empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A date is not valid, or dateFrom is after dateTo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "dateFrom must be before dateTo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No logged in user (X-User-Id or X-User-Role missing). Through the gateway the token is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "missing or invalid user"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You are not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "not allowed"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected database error. The details are only in the service log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "database error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DeletedResponse": {
+        "type": "object",
+        "description": "Answer of DELETE /logs.",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many logs were deleted.",
+            "example": 42,
+            "minimum": 0
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Every error in this service has this shape.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Short message that says what went wrong.",
+            "example": "not allowed"
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "description": "Health check answer.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always `ok` when the service is running.",
+            "example": "ok"
+          }
+        }
+      },
+      "LogResponse": {
+        "type": "object",
+        "description": "One saved log.",
+        "required": [
+          "id",
+          "timestamp",
+          "level",
+          "url",
+          "correlationId",
+          "service",
+          "message",
+          "savedAt"
+        ],
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "description": "Same id in all logs of one call that goes through several services.",
+            "example": "4f1c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Id in the logs database.",
+            "example": 1
+          },
+          "level": {
+            "type": "string",
+            "description": "`INFO`, `WARN` or `ERROR`.",
+            "example": "INFO"
+          },
+          "message": {
+            "type": "string",
+            "description": "The log text.",
+            "example": "GET /users/me 200 in 12 ms"
+          },
+          "savedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the logs service pulled it from RabbitMQ (UTC).",
+            "example": "2026-12-09T09:31:00Z"
+          },
+          "service": {
+            "type": "string",
+            "description": "Service that wrote the log.",
+            "example": "users-service"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the log happened in the service that wrote it (UTC).",
+            "example": "2026-12-09T09:30:00.123Z"
+          },
+          "url": {
+            "type": "string",
+            "description": "Url of the request the log belongs to, `-` when it was not written during a request.",
+            "example": "http://localhost:8080/api/users/me"
+          }
+        }
+      },
+      "SavedResponse": {
+        "type": "object",
+        "description": "Answer of POST /logs.",
+        "required": [
+          "saved"
+        ],
+        "properties": {
+          "saved": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many logs were taken from the queue and saved.",
+            "example": 42,
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token from POST /api/users/login (valid 15 minutes). Only checked by Traefik, which then sets X-User-Id and X-User-Role."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "logs",
+      "description": "Pull, list and delete logs"
+    },
+    {
+      "name": "health",
+      "description": "Service status"
+    }
+  ]
+}
