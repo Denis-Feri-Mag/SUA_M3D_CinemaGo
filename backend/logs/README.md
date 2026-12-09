@@ -33,6 +33,7 @@ The table is created on startup.
 - `POST /logs` connects to RabbitMQ and takes messages with `basic_get` until the queue is empty. Every message is saved first and acked after, so a message is not lost when the insert fails
 - A message that is not our JSON (for example a plain text line) is still saved. Missing fields get `-` or `unknown`, the time is when it was pulled. A line in our stdout format is split into its parts
 - This service also logs its own requests, they show up after the next `POST /logs`
+- On start it also creates the read-only database user `grafana_reader` if `GRAFANA_DB_PASSWORD` is set. Grafana uses it to read the logs table
 
 ## Code layout
 
@@ -53,6 +54,7 @@ The table is created on startup.
 | PORT              | Port the service listens on (default 8080)                         |
 | DB_URL            | Postgres connection string for m3d_logs (required)                 |
 | RABBITMQ_URL      | RabbitMQ, like `amqp://cinemago:changeme@localhost:5672` (required) |
+| GRAFANA_DB_PASSWORD | Password of the read-only user grafana_reader for Grafana (empty = not created) |
 | RUST_LOG          | Log level for libraries like sqlx (default `info,sqlx=warn,lapin=off`) |
 | TEST_DB_URL       | Only for the ignored test, see Tests                               |
 | TEST_RABBITMQ_URL | Only for the ignored test, see Tests                               |
