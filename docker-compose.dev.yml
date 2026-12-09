@@ -139,5 +139,12 @@ services:
     networks:
       - dev
 
+  # Grafana on http://localhost:3000
+  grafana:
+    ports:
+      - "3000:3000"
+    networks:
+      - dev
+
 networks:
   dev:

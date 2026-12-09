@@ -40,7 +40,7 @@ create_env_file() {
 
 # Enabled services without databases, caches, traefik, info, rabbitmq and the frontend
 list_services() {
-  $compose config --services 2>/dev/null | grep -v -e '-db$' -e '-cache$' -e '^traefik$' -e '^info$' -e '^rabbitmq$' -e '^frontend$' | sort
+  $compose config --services 2>/dev/null | grep -v -e '-db$' -e '-cache$' -e '^traefik$' -e '^info$' -e '^rabbitmq$' -e '^grafana$' -e '^frontend$' | sort
 }
 
 # Traefik routes to services running on this machine (read by Traefik from the traefik folder)

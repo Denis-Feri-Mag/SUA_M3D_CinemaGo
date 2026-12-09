@@ -34,6 +34,9 @@ async fn main() {
 
     let pool = db::connect(&config.database_url).await;
     db::create_tables(&pool).await;
+    if let Some(grafana_db_password) = &config.grafana_db_password {
+        db::create_grafana_reader(&pool, grafana_db_password).await;
+    }
 
     let state = AppState {
         pool,

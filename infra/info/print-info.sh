@@ -35,6 +35,7 @@ printf '  %-12s %s\n' "Gateway" "$gateway"
 if [ "$DEV_PORTS" = "true" ]; then
   printf '  %-12s %s\n' "Traefik UI" "http://localhost:8090"
   printf '  %-12s %s\n' "RabbitMQ UI" "http://localhost:15672"
+  printf '  %-12s %s\n' "Grafana" "http://localhost:3000"
   echo
   printf '  %-14s %-7s %-40s %-46s %s\n' "Service" "Where" "Gateway" "Swagger" "Direct"
 else
@@ -60,4 +61,14 @@ if [ "$DEV_PORTS" = "true" ]; then
   done
   printf '  %-18s localhost:%s\n' "rabbitmq (amqp)" "5672"
 fi
+
+# Logins from .env
+echo
+echo "  Logins"
+if [ -n "$ADMIN_EMAIL" ]; then
+  printf '  %-18s %s / %s\n' "users admin" "$ADMIN_EMAIL" "$ADMIN_PASSWORD"
+else
+  printf '  %-18s %s\n' "users admin" "no admin is set (ADMIN_EMAIL is empty)"
+fi
+printf '  %-18s %s / %s\n' "Grafana admin" "$GRAFANA_ADMIN_USER" "$GRAFANA_ADMIN_PASSWORD"
 echo

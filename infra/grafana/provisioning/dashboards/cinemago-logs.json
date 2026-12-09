@@ -1,0 +1,285 @@
+{
+  "uid": "cinemago-logs",
+  "title": "CinemaGo logs",
+  "description": "Logs saved by the logs service. Call POST /api/logs first so new logs are pulled from RabbitMQ into the database.",
+  "tags": [
+    "cinemago",
+    "logs"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "schemaVersion": 39,
+  "refresh": "",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "logs-db"
+        },
+        "query": "SELECT DISTINCT service FROM logs ORDER BY 1",
+        "definition": "SELECT DISTINCT service FROM logs ORDER BY 1",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      },
+      {
+        "name": "level",
+        "label": "Level",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "logs-db"
+        },
+        "query": "SELECT DISTINCT level FROM logs ORDER BY 1",
+        "definition": "SELECT DISTINCT level FROM logs ORDER BY 1",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      },
+      {
+        "name": "correlationId",
+        "label": "Correlation id",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Logs per service over time",
+      "datasource": {
+        "type": "postgres",
+        "uid": "logs-db"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "logs-db"
+          },
+          "format": "time_series",
+          "rawSql": "SELECT\n  $__timeGroupAlias(log_timestamp, $__interval),\n  service AS metric,\n  COUNT(*) AS \"logs\"\nFROM logs\nWHERE $__timeFilter(log_timestamp)\n  AND service IN (${service:sqlstring})\n  AND level IN (${level:sqlstring})\n  AND ('${correlationId:raw}' = '' OR correlation_id = '${correlationId:raw}')\nGROUP BY 1, 2\nORDER BY 1",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Errors and warnings per service",
+      "datasource": {
+        "type": "postgres",
+        "uid": "logs-db"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "logs-db"
+          },
+          "format": "table",
+          "rawSql": "SELECT\n  service,\n  COUNT(*) FILTER (WHERE level = 'WARN') AS \"warnings\",\n  COUNT(*) FILTER (WHERE level = 'ERROR') AS \"errors\"\nFROM logs\nWHERE $__timeFilter(log_timestamp)\n  AND service IN (${service:sqlstring})\n  AND level IN (${level:sqlstring})\n  AND ('${correlationId:raw}' = '' OR correlation_id = '${correlationId:raw}')\n  AND level IN ('WARN', 'ERROR')\nGROUP BY service\nORDER BY service",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "errors"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warnings"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "service",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showValue": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Logs (newest first)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "logs-db"
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "logs-db"
+          },
+          "format": "table",
+          "rawSql": "SELECT\n  log_timestamp AS \"time\",\n  level,\n  service,\n  correlation_id AS \"correlation id\",\n  url,\n  message\nFROM logs\nWHERE $__timeFilter(log_timestamp)\n  AND service IN (${service:sqlstring})\n  AND level IN (${level:sqlstring})\n  AND ('${correlationId:raw}' = '' OR correlation_id = '${correlationId:raw}')\nORDER BY log_timestamp DESC, id DESC\nLIMIT 1000",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "level"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "mappings",
+                "value": []
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "time",
+            "desc": true
+          }
+        ]
+      }
+    }
+  ]
+}
