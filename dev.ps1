@@ -1,6 +1,6 @@
 # Dev helper for docker compose
 # Usage: .\dev.ps1             interactive menu
-#        .\dev.ps1 up|down|logs [service]|reset|ps
+#        .\dev.ps1 up|down|logs [service]|reset|ps|pull-logs
 
 param(
     [string]$Command = "",
@@ -135,6 +135,58 @@ function Start-WithLocalServices {
     }
 }
 
+# Reads one value from the root .env, returns "" if it is not there
+function Get-EnvValue($name) {
+    if (-not (Test-Path ".env")) { return "" }
+    foreach ($line in Get-Content ".env") {
+        if ($line -match "^\s*$([regex]::Escape($name))\s*=\s*(.*)$") {
+            return $Matches[1].Trim().Trim('"').Trim("'")
+        }
+    }
+    return ""
+}
+
+# HTTP status of a failed Invoke-RestMethod, 0 when there was no response (stack not running)
+function Get-ErrorStatus($errorRecord) {
+    $response = $errorRecord.Exception.Response
+    if ($null -eq $response) { return 0 }
+    return [int]$response.StatusCode
+}
+
+# Logs in as admin and asks the logs service to take all logs from RabbitMQ
+function Pull-Logs {
+    $adminEmail = Get-EnvValue "ADMIN_EMAIL"
+    $adminPassword = Get-EnvValue "ADMIN_PASSWORD"
+    if (-not $adminEmail -or -not $adminPassword) {
+        Write-Host "ADMIN_EMAIL or ADMIN_PASSWORD is missing in .env"
+        return
+    }
+
+    try {
+        $loginBody = @{ email = $adminEmail; password = $adminPassword } | ConvertTo-Json
+        $login = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/users/login" -ContentType "application/json" -Body $loginBody -UseBasicParsing
+    }
+    catch {
+        $status = Get-ErrorStatus $_
+        if ($status -eq 0) { Write-Host "Could not reach the gateway on http://localhost:8080. Is the stack running? (.\dev.ps1 up)" }
+        elseif ($status -eq 401) { Write-Host "Admin login failed. Check ADMIN_EMAIL and ADMIN_PASSWORD in .env" }
+        else { Write-Host "Admin login failed (status $status)" }
+        return
+    }
+
+    try {
+        $result = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/logs" -Headers @{ Authorization = "Bearer $($login.token)" } -UseBasicParsing
+        Write-Host "Saved $($result.saved) logs from RabbitMQ"
+    }
+    catch {
+        $status = Get-ErrorStatus $_
+        if ($status -eq 0) { Write-Host "Could not reach the gateway on http://localhost:8080. Is the stack running? (.\dev.ps1 up)" }
+        elseif ($status -eq 401 -or $status -eq 403) { Write-Host "Not allowed ($status). The logs can only be pulled by an admin" }
+        elseif ($status -eq 503) { Write-Host "RabbitMQ is not available, try again later" }
+        else { Write-Host "Could not pull logs (status $status)" }
+    }
+}
+
 # Runs one option and exits, only invalid input shows the menu again
 function Show-Menu {
     :menuLoop while ($true) {
@@ -146,6 +198,7 @@ function Show-Menu {
         Write-Host "  4) Logs"
         Write-Host "  5) Status"
         Write-Host "  6) Reset (deletes databases)"
+        Write-Host "  7) Pull logs from RabbitMQ"
         Write-Host "  0) Exit"
         $choice = Read-Host "Choose"
         # No more input (for example piped input ended)
@@ -171,6 +224,7 @@ function Show-Menu {
                 }
                 else { Write-Host "Cancelled" }
             }
+            "7" { Pull-Logs }
             "0" { }
             default {
                 Write-Host "Invalid choice: $choice"
@@ -201,13 +255,15 @@ switch ($Command) {
         docker @compose down -v
     }
     "ps"    { docker @compose ps }
+    "pull-logs" { Pull-Logs }
     default {
-        Write-Host "Usage: .\dev.ps1 [up|down|logs [service]|reset|ps]"
+        Write-Host "Usage: .\dev.ps1 [up|down|logs [service]|reset|ps|pull-logs]"
         Write-Host "  no argument  interactive menu"
         Write-Host "  up           build and start everything"
         Write-Host "  down         stop everything"
         Write-Host "  logs         follow logs, optionally for one service"
         Write-Host "  reset        stop and delete database volumes"
         Write-Host "  ps           list running containers"
+        Write-Host "  pull-logs    log in as admin and save the logs from RabbitMQ to the logs service"
     }
 }

@@ -21,7 +21,7 @@ Users can browse movies, see screenings, book seats, pay (simulated) and leave r
 
 To see the table again: `docker compose -f docker-compose.yml -f docker-compose.dev.yml logs --no-log-prefix info`.
 
-Quick commands without the menu: `up`, `down`, `logs [service]`, `reset` (also deletes the databases), `ps`. For example `.\dev.ps1 logs users`.
+Quick commands without the menu: `up`, `down`, `logs [service]`, `reset` (also deletes the databases), `ps`, `pull-logs` (logs in as admin and saves the logs from RabbitMQ to the logs service). For example `.\dev.ps1 logs users`.
 
 ## Run one service locally
 
