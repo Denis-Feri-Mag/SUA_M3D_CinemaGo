@@ -43,7 +43,7 @@ Every service also sends its logs to RabbitMQ. The logs service pulls them from 
 - `GET /api/logs/{dateFrom}/{dateTo}` shows the saved logs between two dates, like `/api/logs/2026-12-09/2026-12-09`
 - `DELETE /api/logs` deletes the saved logs
 
-All logs of one request have the same correlation id (`X-Correlation-Id` header), also when the request goes through more services. The RabbitMQ UI is on http://localhost:15672 in dev (login from `.env`). See "Logging" in [docs/CONVENTIONS.md](docs/CONVENTIONS.md#logging).
+All logs of one request have the same correlation id (`X-Correlation-Id` header), also when the request goes through more services. The RabbitMQ UI is on http://localhost:15672 in dev (login from `.env`). Grafana shows the saved logs on http://localhost:3000 in dev with the dashboard "CinemaGo logs" (login `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` in `.env`). Grafana only shows logs that are already in the database, so call `POST /api/logs` as admin first. See "Logging" in [docs/CONVENTIONS.md](docs/CONVENTIONS.md#logging).
 
 ## Services
 
@@ -59,6 +59,7 @@ All logs of one request have the same correlation id (`X-Correlation-Id` header)
 | logs                   | backend/logs          | Rust (axum)    | 8088 | Denis    | Default_Denys |
 | frontend               | frontend              | React (Vite)   | 8080 | Marija   | makib00       |
 | rabbitmq               |                       | RabbitMQ 4     | 5672 | everyone | everyone      |
+| grafana                | infra/grafana         | Grafana 13     | 3000 | everyone | everyone      |
 | gateway, docs, compose |                       | Traefik v3     |      | everyone | everyone      |
 
 More info is in [docs/CONVENTIONS.md](docs/CONVENTIONS.md) and in each service's own README.

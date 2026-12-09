@@ -105,11 +105,19 @@ Every call to another service uses an env variable like `USERS_URL`, never a fix
 
 ## Ports
 
-Dev host ports and owners are in the services table in the [README](../README.md#services). Databases use host ports 5432 to 5439 in the same order (logs-db is 5439), the users cache uses 6379, RabbitMQ uses 5672 and 15672 (UI). Inside docker every service listens on 8080.
+Dev host ports and owners are in the services table in the [README](../README.md#services). Databases use host ports 5432 to 5439 in the same order (logs-db is 5439), the users cache uses 6379, RabbitMQ uses 5672 and 15672 (UI), Grafana uses 3000. Inside docker every service listens on 8080.
 
 ## Logging
 
 Every service logs to stdout and also sends every log to RabbitMQ. The logs service pulls them from RabbitMQ and saves them (`POST /api/logs`, `GET /api/logs/{dateFrom}/{dateTo}`, `DELETE /api/logs`, admin only). users, reservations and logs already do this, the code is in their `src/logging/` folder.
+
+### Grafana
+
+- Grafana is on http://localhost:3000 in dev, login `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` from the root `.env`
+- It reads logs-db with the read-only user `grafana_reader` (password `GRAFANA_DB_PASSWORD`). The logs service creates this user and gives it only SELECT on the logs table
+- The datasource `logs-db` and the dashboard "CinemaGo logs" are loaded from `infra/grafana/provisioning`, so they are there right after `docker compose up`
+- The dashboard has filters for service, level and correlation id, a table of logs (newest first, only the Grafana time range), logs per service over time and errors and warnings per service
+- Grafana only sees logs that are already in the database. Call `POST /api/logs` as admin first so new logs are pulled from RabbitMQ
 
 ### Correlation id
 
