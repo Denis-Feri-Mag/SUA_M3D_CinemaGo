@@ -14,6 +14,7 @@ pub struct Config {
     pub admin_password: Option<String>,
     pub rate_limit_requests: u32,
     pub rate_limit_window_seconds: u64,
+    pub rabbitmq_url: Option<String>,
 }
 
 impl Config {
@@ -47,6 +48,8 @@ impl Config {
                 .unwrap_or("60".to_string())
                 .parse()
                 .expect("RATE_LIMIT_WINDOW_SECONDS must be a number"),
+            // Empty = logs only go to stdout
+            rabbitmq_url: optional_env("RABBITMQ_URL"),
         }
     }
 }

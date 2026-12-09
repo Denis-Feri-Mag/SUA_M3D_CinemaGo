@@ -4,13 +4,15 @@ use std::time::Duration;
 
 use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 
+use crate::logging::logger;
+
 // Connects to Valkey (it uses the same protocol as Redis).
 // Returns None if Valkey is not running, then the service only uses the database.
 pub async fn connect(cache_url: &str) -> Option<ConnectionManager> {
     let client = match redis::Client::open(cache_url) {
         Ok(client) => client,
         Err(error) => {
-            eprintln!("warning: invalid CACHE_URL, cache is off: {error}");
+            logger::warn(&format!("invalid CACHE_URL, cache is off: {error}"));
             return None;
         }
     };
@@ -25,11 +27,13 @@ pub async fn connect(cache_url: &str) -> Option<ConnectionManager> {
 
     match ConnectionManager::new_with_config(client, config).await {
         Ok(connection) => {
-            println!("connected to cache at {cache_url}");
+            logger::info(&format!("connected to cache at {cache_url}"));
             Some(connection)
         }
         Err(error) => {
-            eprintln!("warning: could not connect to cache, cache is off: {error}");
+            logger::warn(&format!(
+                "could not connect to cache, cache is off: {error}"
+            ));
             None
         }
     }

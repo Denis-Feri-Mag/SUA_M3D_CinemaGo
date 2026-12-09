@@ -37,6 +37,7 @@ The code is split in layers, a bit like NestJS: controller -> service -> reposit
 - `src/clients/` calls to other services (screenings)
 - `src/main.rs` starts the service, `src/config.rs` env variables, `src/state.rs` shared state
 - `src/routes.rs` router, `src/openapi.rs` Swagger spec
+- `src/logging/` logs to stdout and RabbitMQ, correlation id (see Logs)
 - `src/errors.rs` JSON errors, `src/extractors.rs` JSON errors for bad bodies and paths
 - `src/endpoint_tests.rs` endpoint tests
 
@@ -51,7 +52,8 @@ so two requests at the same time cannot both change it (for example remove the l
 | DB_URL         | Postgres connection string for m3d_reservations (required) |
 | SCREENINGS_URL | Base URL of the screenings service                         |
 | NOTIFICATIONS_URL | Base URL of the notifications service                   |
-| RUST_LOG       | Log level (default `info,sqlx=warn`)                       |
+| RABBITMQ_URL   | RabbitMQ for the logs, like `amqp://cinemago:changeme@localhost:5672` (empty = only stdout) |
+| RUST_LOG       | Log level for libraries like sqlx (default `info,sqlx=warn,lapin=off`) |
 | TEST_DB_URL    | Only for the ignored database tests, see Tests             |
 
 ## Tables
@@ -108,6 +110,13 @@ The seats are also booked in the screenings service with the caller's X-User-Id 
 After a reservation is created, paid or cancelled the service calls `POST {NOTIFICATIONS_URL}/notifications` with `{ userId, type, message }`.
 The type is `reservation_created`, `reservation_paid` or `reservation_cancelled`.
 If notifications is not running, it only logs a warning and the request still works.
+
+## Logs
+
+Every log line goes to stdout and is also sent to RabbitMQ (exchange `cinemago-logs`, routing key `log`), the logs service saves them later.
+The format and the `X-Correlation-Id` header are explained in "Logging" in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md#logging).
+The code is in `src/logging/`: `logger.rs` writes the line, `rabbitmq.rs` sends it in the background and `middleware.rs` reads the correlation id and logs every request.
+If RabbitMQ is down the requests still work, the logs are then only on stdout.
 
 ## Tests
 

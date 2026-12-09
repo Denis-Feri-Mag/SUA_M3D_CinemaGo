@@ -39,6 +39,7 @@ The code is split in layers, a bit like NestJS: controller -> service -> reposit
 - `src/clients/` calls to other services (notifications)
 - `src/main.rs` starts the service, `src/config.rs` reads env variables, `src/state.rs` shared state
 - `src/routes.rs` router, `src/openapi.rs` Swagger spec
+- `src/logging/` logs to stdout and RabbitMQ, correlation id (see Logs)
 - `src/errors.rs` JSON errors, `src/extractors.rs` JSON errors for bad bodies and paths
 - `src/rate_limit.rs` rate limit for register, login and refresh
 - `src/endpoint_tests.rs` endpoint tests
@@ -59,7 +60,8 @@ The code is split in layers, a bit like NestJS: controller -> service -> reposit
 | ADMIN_PASSWORD            | Password for that admin (empty = no admin)                   |
 | RATE_LIMIT_REQUESTS       | Max auth calls per IP and path in the window (default 10, 0 = off) |
 | RATE_LIMIT_WINDOW_SECONDS | Length of the rate limit window in seconds (default 60)      |
-| RUST_LOG                  | Log level (default `info,sqlx=warn`)                         |
+| RABBITMQ_URL              | RabbitMQ for the logs, like `amqp://cinemago:changeme@localhost:5672` (empty = only stdout) |
+| RUST_LOG                  | Log level for libraries like sqlx (default `info,sqlx=warn,lapin=off`) |
 | TEST_DB_URL               | Only for the ignored database test, see Tests                |
 
 ## Endpoints
@@ -128,6 +130,13 @@ If notifications is not running, it only logs a warning and register still works
 
 `GET /users/me` also calls `GET {RESERVATIONS_URL}/reservations?userId={id}&pageSize=100` and returns the result as `reservations`.
 This is not cached. If reservations is not running, it only logs a warning and `reservations` is an empty list.
+
+## Logs
+
+Every log line goes to stdout and is also sent to RabbitMQ (exchange `cinemago-logs`, routing key `log`), the logs service saves them later.
+The format and the `X-Correlation-Id` header are explained in "Logging" in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md#logging).
+The code is in `src/logging/`: `logger.rs` writes the line, `rabbitmq.rs` sends it in the background and `middleware.rs` reads the correlation id and logs every request.
+If RabbitMQ is down the requests still work, the logs are then only on stdout.
 
 ## Tests
 

@@ -1,5 +1,7 @@
 use serde_json::json;
 
+use crate::logging::logger;
+use crate::logging::middleware::CORRELATION_HEADER;
 use crate::state::AppState;
 use uuid::Uuid;
 
@@ -13,18 +15,29 @@ pub async fn send_welcome(state: &AppState, user_id: Uuid, name: &str) {
         "message": format!("Welcome to CinemaGo, {name}!"),
     });
 
-    match state.http_client.post(&url).json(&body).send().await {
+    let request = state
+        .http_client
+        .post(&url)
+        .header(CORRELATION_HEADER, logger::correlation_id())
+        .json(&body);
+
+    match request.send().await {
         Ok(response) if response.status().is_success() => {
-            println!("welcome notification sent for user {user_id}");
+            logger::info(&format!(
+                "POST {url} answered {}, welcome notification sent for user {user_id}",
+                response.status().as_u16()
+            ));
         }
         Ok(response) => {
-            eprintln!(
-                "warning: notifications service answered {}",
-                response.status()
-            );
+            logger::warn(&format!(
+                "POST {url} answered {}",
+                response.status().as_u16()
+            ));
         }
         Err(request_error) => {
-            eprintln!("warning: could not reach notifications service: {request_error}");
+            logger::warn(&format!(
+                "could not reach notifications service: {request_error}"
+            ));
         }
     }
 }

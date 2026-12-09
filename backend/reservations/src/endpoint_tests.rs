@@ -775,3 +775,71 @@ async fn update_status_with_database() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(taken_seats["seats"].as_array().unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn correlation_id_is_returned_in_the_response() {
+    let request = Request::get("/reservations")
+        .header("X-Correlation-Id", "test-correlation-1")
+        .body(Body::empty())
+        .unwrap();
+    let response = app_without_database().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()["x-correlation-id"], "test-correlation-1");
+}
+
+#[tokio::test]
+async fn correlation_id_is_made_when_missing() {
+    let request = Request::get("/health").body(Body::empty()).unwrap();
+    let response = app_without_database().oneshot(request).await.unwrap();
+    let correlation_id = response.headers()["x-correlation-id"].to_str().unwrap();
+    assert!(Uuid::parse_str(correlation_id).is_ok());
+}
+
+// Needs the dev database, see reservation_flow_with_database
+#[tokio::test]
+#[ignore]
+async fn correlation_id_is_sent_to_screenings_with_database() {
+    let database_url = std::env::var("TEST_DB_URL").expect("TEST_DB_URL is not set");
+
+    // Fake screenings that only remembers the correlation id it got
+    let received_ids: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let received_ids_for_fake = received_ids.clone();
+    let fake_app = axum::Router::new().route(
+        "/screenings/{id}/bookings",
+        post(move |headers: HeaderMap| async move {
+            let correlation_id = headers
+                .get("X-Correlation-Id")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("none")
+                .to_string();
+            received_ids_for_fake.lock().unwrap().push(correlation_id);
+            (StatusCode::CREATED, AxumJson(json!({})))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, fake_app).await.unwrap();
+    });
+
+    let mut state = test_state(&database_url);
+    state.screenings_url = format!("http://{address}");
+    create_tables_once(&state).await;
+    let app = create_router(state);
+
+    let screening_id = (chrono::Utc::now().timestamp_micros() % 1_000_000_000) as i32 + 2000;
+    let mut request = user_request(
+        "POST",
+        "/reservations",
+        test_user_id(51),
+        "user",
+        Some(json!({ "screeningId": screening_id, "seats": [{ "row": 2, "number": 2 }] })),
+    );
+    request
+        .headers_mut()
+        .insert("X-Correlation-Id", "test-correlation-2".parse().unwrap());
+    let response = app.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(response.headers()["x-correlation-id"], "test-correlation-2");
+    assert_eq!(*received_ids.lock().unwrap(), vec!["test-correlation-2"]);
+}

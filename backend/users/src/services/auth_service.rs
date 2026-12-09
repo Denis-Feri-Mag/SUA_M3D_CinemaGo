@@ -9,6 +9,7 @@ use crate::cache::user_cache;
 use crate::clients::notifications;
 use crate::db::{refresh_token_repository, user_repository};
 use crate::errors::ApiError;
+use crate::logging::logger;
 use crate::models::requests::{
     ChangePasswordRequest, LoginRequest, RefreshRequest, RegisterRequest,
 };
@@ -39,6 +40,7 @@ pub async fn register(
     let user =
         user_repository::insert_user(&state.pool, &name, &email, &password_hash, role).await?;
 
+    logger::info(&format!("user {} registered", user.id));
     notifications::send_welcome(state, user.id, &user.name).await;
     Ok(user.to_response())
 }
@@ -57,6 +59,7 @@ pub async fn login(state: &AppState, request: LoginRequest) -> Result<LoginRespo
 
     let token = jwt::create_token(&user, &state.jwt_secret, state.access_token_minutes);
     let new_refresh_token = create_refresh_token(state, user.id).await?;
+    logger::info(&format!("user {} logged in", user.id));
     Ok(LoginResponse {
         token,
         refresh_token: new_refresh_token,

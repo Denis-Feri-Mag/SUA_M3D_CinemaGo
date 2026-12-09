@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
+use crate::logging::logger;
 use crate::models::responses::ErrorResponse;
 
 // Every handler returns this on failure, it becomes { "error": "..." }
@@ -100,7 +101,7 @@ impl From<sqlx::Error> for ApiError {
                 return ApiError::conflict("seat already taken");
             }
         }
-        eprintln!("database error: {database_error}");
+        logger::error(&format!("database error: {database_error}"));
         ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "database error")
     }
 }

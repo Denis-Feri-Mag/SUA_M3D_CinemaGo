@@ -191,3 +191,21 @@ async fn register_login_and_get_user_with_database() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(found_user["email"], email);
 }
+
+#[tokio::test]
+async fn correlation_id_is_returned_in_the_response() {
+    let request = Request::get("/auth/verify")
+        .header("X-Correlation-Id", "test-correlation-1")
+        .body(Body::empty())
+        .unwrap();
+    let response = app_without_database().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()["x-correlation-id"], "test-correlation-1");
+}
+
+#[tokio::test]
+async fn correlation_id_is_made_when_missing() {
+    let request = Request::get("/health").body(Body::empty()).unwrap();
+    let response = app_without_database().oneshot(request).await.unwrap();
+    let correlation_id = response.headers()["x-correlation-id"].to_str().unwrap();
+    assert!(uuid::Uuid::parse_str(correlation_id).is_ok());
+}

@@ -1,13 +1,12 @@
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{middleware, Router};
-use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
-use tracing::Level;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
 use crate::controllers::{auth_controller, health_controller, user_controller};
 use crate::errors::ApiError;
+use crate::logging::middleware::log_requests;
 use crate::openapi::ApiDoc;
 use crate::rate_limit;
 use crate::state::AppState;
@@ -49,12 +48,8 @@ pub fn create_router(state: AppState) -> Router {
         )
         // Unknown paths also get a JSON error
         .fallback(not_found)
-        // One log line per request with method, path, status and time
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
-                .on_response(DefaultOnResponse::new().level(Level::INFO)),
-        )
+        // Correlation id and one log line per request with method, path, status and time
+        .layer(middleware::from_fn(log_requests))
         .with_state(state)
 }
 
