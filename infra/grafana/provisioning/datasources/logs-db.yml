@@ -1,0 +1,20 @@
+# Postgres datasource for the logs database. Grafana uses the read-only user grafana_reader,
+# the logs service creates it on start.
+apiVersion: 1
+
+datasources:
+  - name: logs-db
+    uid: logs-db
+    type: postgres
+    access: proxy
+    url: logs-db:5432
+    user: grafana_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: m3d_logs
+      sslmode: disable
+      postgresVersion: 1600
+      maxOpenConns: 5
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}

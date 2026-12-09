@@ -482,6 +482,8 @@ services:
       PORT: 8080
       DB_URL: postgres://m3d_logs:${LOGS_DB_PASSWORD}@logs-db:5432/m3d_logs
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Read-only database user for Grafana, created by the logs service on start
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
       interval: 10s
@@ -522,6 +524,29 @@ services:
     networks:
       - logs-db-net
 
+  # ---- Grafana, shows the saved logs from logs-db ----
+  # Datasource and dashboard come from infra/grafana/provisioning, so there is nothing to set up by hand.
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Open the CinemaGo logs dashboard right after login
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/cinemago-logs.json
+      # Used in the datasource file
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      # The logs service creates the logs table and the grafana_reader user on start
+      logs:
+        condition: service_healthy
+    networks:
+      - logs-db-net
+
   # Prints the gateway and service URLs once everything is up, then stops.
   # The table is in infra/info/print-info.sh. When you enable your service,
   # uncomment its depends_on entry here and its line in that script.
@@ -533,6 +558,11 @@ services:
     environment:
       # Set by the dev menu for services that run on your machine
       LOCAL_SERVICES: ${LOCAL_SERVICES:-}
+      # Printed so you can log in, see print-info.sh
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      GRAFANA_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
     network_mode: none
     restart: "no"
     depends_on:
@@ -597,3 +627,4 @@ volumes:
   notifications-data:
   logs-data:
   rabbitmq-data:
+  grafana-data:
