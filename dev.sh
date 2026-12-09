@@ -16,6 +16,7 @@ dev_port() {
     payments) echo 8085 ;;
     reviews) echo 8086 ;;
     notifications) echo 8087 ;;
+    logs) echo 8088 ;;
     *) echo "?" ;;
   esac
 }
@@ -37,9 +38,9 @@ create_env_file() {
   fi
 }
 
-# Enabled services without databases, caches, traefik, info and the frontend
+# Enabled services without databases, caches, traefik, info, rabbitmq and the frontend
 list_services() {
-  $compose config --services 2>/dev/null | grep -v -e '-db$' -e '-cache$' -e '^traefik$' -e '^info$' -e '^frontend$' | sort
+  $compose config --services 2>/dev/null | grep -v -e '-db$' -e '-cache$' -e '^traefik$' -e '^info$' -e '^rabbitmq$' -e '^frontend$' | sort
 }
 
 # Traefik routes to services running on this machine (read by Traefik from the traefik folder)

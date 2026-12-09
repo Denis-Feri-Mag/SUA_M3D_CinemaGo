@@ -17,6 +17,8 @@ build/
 
 # Logs and OS files
 logs/
+# but not the logs service
+!backend/logs/
 *.log
 .DS_Store
 Thumbs.db

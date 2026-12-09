@@ -19,6 +19,7 @@ $devPorts = @{
     payments      = 8085
     reviews       = 8086
     notifications = 8087
+    logs          = 8088
 }
 
 # Routes that work without a token, same as the -public labels in docker-compose.yml
@@ -79,10 +80,10 @@ function New-EnvFile {
     }
 }
 
-# Enabled services without databases, caches, traefik, info and the frontend
+# Enabled services without databases, caches, traefik, info, rabbitmq and the frontend
 function Get-Services {
     $allServices = docker @compose config --services 2>$null
-    return @($allServices | Where-Object { $_ -notlike "*-db" -and $_ -notlike "*-cache" -and $_ -ne "traefik" -and $_ -ne "info" -and $_ -ne "frontend" } | Sort-Object)
+    return @($allServices | Where-Object { $_ -notlike "*-db" -and $_ -notlike "*-cache" -and $_ -ne "traefik" -and $_ -ne "info" -and $_ -ne "rabbitmq" -and $_ -ne "frontend" } | Sort-Object)
 }
 
 function Start-WithLocalServices {
