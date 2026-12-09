@@ -7,6 +7,7 @@
 [![screenings service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/screenings.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/screenings.yml)
 [![payments service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/payments.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/payments.yml)
 [![movies service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/movies.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/movies.yml)
+[![logs service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/logs.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/logs.yml)
 [![frontend service](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/frontend.yml/badge.svg?branch=main)](https://github.com/Denis-Feri-Mag/SUA_M3D_CinemaGo/actions/workflows/frontend.yml)
 
 Cinema ticket booking app made of microservices, for the SUA course at FERI.
@@ -36,6 +37,14 @@ Your service reaches the others and its database on `localhost` with their dev p
 
 All requests go through the Traefik gateway. It checks the token with the users service and then sends the request to the right service. Every service has its own Postgres database.
 
+Every service also sends its logs to RabbitMQ. The logs service pulls them from the queue and saves them, so you can look at them by date (admin only):
+
+- `POST /api/logs` takes all logs from the queue and saves them
+- `GET /api/logs/{dateFrom}/{dateTo}` shows the saved logs between two dates, like `/api/logs/2026-12-09/2026-12-09`
+- `DELETE /api/logs` deletes the saved logs
+
+All logs of one request have the same correlation id (`X-Correlation-Id` header), also when the request goes through more services. The RabbitMQ UI is on http://localhost:15672 in dev (login from `.env`). See "Logging" in [docs/CONVENTIONS.md](docs/CONVENTIONS.md#logging).
+
 ## Services
 
 | Service                | Folder                | Framework      | Port | Owner    | Git user      |
@@ -47,7 +56,9 @@ All requests go through the Traefik gateway. It checks the token with the users 
 | payments               | backend/payments      | Node (Express) | 8085 | Matea    | mbojarovska6  |
 | reviews                | backend/reviews       | Node (Express) | 8086 | Mila     | mb30942       |
 | notifications          | backend/notifications | Node (Express) | 8087 | Mila     | mb30942       |
+| logs                   | backend/logs          | Rust (axum)    | 8088 | Denis    | Default_Denys |
 | frontend               | frontend              | React (Vite)   | 8080 | Marija   | makib00       |
+| rabbitmq               |                       | RabbitMQ 4     | 5672 | everyone | everyone      |
 | gateway, docs, compose |                       | Traefik v3     |      | everyone | everyone      |
 
 More info is in [docs/CONVENTIONS.md](docs/CONVENTIONS.md) and in each service's own README.
