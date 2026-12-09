@@ -118,5 +118,26 @@ services:
     networks:
       - dev
 
+  logs:
+    ports:
+      - "8088:8080"
+    networks:
+      - dev
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  logs-db:
+    ports:
+      - "5439:5432"
+    networks:
+      - dev
+
+  # AMQP for services that run locally, and the management UI on http://localhost:15672
+  rabbitmq:
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - dev
+
 networks:
   dev:

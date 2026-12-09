@@ -50,6 +50,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-10}
       RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
     # Traefik only sends requests to users when this passes
     # wget is part of alpine, 127.0.0.1 because localhost can be IPv6
     healthcheck:
@@ -63,6 +64,8 @@ services:
         condition: service_healthy
       users-cache:
         condition: service_started
+      rabbitmq:
+        condition: service_healthy
     networks:
       - backend
       - users-db-net
@@ -257,6 +260,7 @@ services:
       DB_URL: postgres://m3d_reservations:${RESERVATIONS_DB_PASSWORD}@reservations-db:5432/m3d_reservations
       SCREENINGS_URL: ${SCREENINGS_URL:-http://screenings:8080}
       NOTIFICATIONS_URL: ${NOTIFICATIONS_URL:-http://notifications:8080}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
       interval: 10s
@@ -265,6 +269,8 @@ services:
       start_period: 10s
     depends_on:
       reservations-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - backend
@@ -446,6 +452,76 @@ services:
     networks:
       - notifications-db-net
 
+  # ---- RabbitMQ, message broker for the logs of all services ----
+  # Exchange cinemago-logs, queue cinemago-logs-queue, routing key log (see docs/CONVENTIONS.md).
+  # Every service creates them when it connects, so nothing has to be set up here.
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    # RabbitMQ keeps its data in a folder named after the hostname, so it has to stay the same
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks:
+      - backend
+
+  # ---- logs (Rust + axum), pulls the logs from RabbitMQ and saves them ----
+  logs:
+    build: ./backend/logs
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      DB_URL: postgres://m3d_logs:${LOGS_DB_PASSWORD}@logs-db:5432/m3d_logs
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      logs-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - backend
+      - logs-db-net
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.logs.loadbalancer.server.port=8080
+      # Protected: everything under /api/logs, the service also checks for the admin role
+      - traefik.http.routers.logs.rule=PathPrefix(`/api/logs`)
+      - traefik.http.routers.logs.middlewares=auth@file,strip-api@file
+      # Public: health and swagger, /api/logs/docs/ becomes /docs/
+      - traefik.http.routers.logs-docs.rule=Path(`/api/logs/health`) || PathPrefix(`/api/logs/docs`) || Path(`/api/logs/openapi.json`)
+      - traefik.http.routers.logs-docs.middlewares=logs-strip
+      - traefik.http.middlewares.logs-strip.stripprefix.prefixes=/api/logs
+
+  logs-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: m3d_logs
+      POSTGRES_USER: m3d_logs
+      POSTGRES_PASSWORD: ${LOGS_DB_PASSWORD}
+    volumes:
+      - logs-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3d_logs -d m3d_logs"]
+      interval: 5s
+      retries: 10
+    networks:
+      - logs-db-net
+
   # Prints the gateway and service URLs once everything is up, then stops.
   # The table is in infra/info/print-info.sh. When you enable your service,
   # uncomment its depends_on entry here and its line in that script.
@@ -484,6 +560,9 @@ services:
       notifications:
         condition: service_healthy
         required: false
+      logs:
+        condition: service_healthy
+        required: false
 
 networks:
   public:
@@ -505,6 +584,8 @@ networks:
     internal: true
   notifications-db-net:
     internal: true
+  logs-db-net:
+    internal: true
 
 volumes:
   users-data:
@@ -514,3 +595,5 @@ volumes:
   payments-data:
   reviews-data:
   notifications-data:
+  logs-data:
+  rabbitmq-data:

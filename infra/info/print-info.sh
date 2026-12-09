@@ -34,6 +34,7 @@ echo "CinemaGo is running"
 printf '  %-12s %s\n' "Gateway" "$gateway"
 if [ "$DEV_PORTS" = "true" ]; then
   printf '  %-12s %s\n' "Traefik UI" "http://localhost:8090"
+  printf '  %-12s %s\n' "RabbitMQ UI" "http://localhost:15672"
   echo
   printf '  %-14s %-7s %-40s %-46s %s\n' "Service" "Where" "Gateway" "Swagger" "Direct"
 else
@@ -49,6 +50,7 @@ service reservations 8084 " reservations-db=5435"
 service payments 8085 " payments-db=5436"
 service reviews 8086 " reviews-db=5437"
 service notifications 8087 " notifications-db=5438"
+service logs 8088 " logs-db=5439"
 
 if [ "$DEV_PORTS" = "true" ]; then
   echo
@@ -56,5 +58,6 @@ if [ "$DEV_PORTS" = "true" ]; then
   for entry in $databases; do
     printf '  %-18s localhost:%s\n' "${entry%%=*}" "${entry#*=}"
   done
+  printf '  %-18s localhost:%s\n' "rabbitmq (amqp)" "5672"
 fi
 echo

@@ -1,6 +1,7 @@
 use redis::AsyncCommands;
 
 use crate::db::user_repository;
+use crate::logging::logger;
 use crate::models::user::CachedUser;
 use crate::state::AppState;
 use uuid::Uuid;
@@ -31,7 +32,9 @@ pub async fn remove_user(state: &AppState, user_id: Uuid) {
     };
     let result: redis::RedisResult<()> = connection.del(user_key(user_id)).await;
     if let Err(error) = result {
-        eprintln!("warning: could not remove user {user_id} from cache: {error}");
+        logger::warn(&format!(
+            "could not remove user {user_id} from cache: {error}"
+        ));
     }
 }
 
@@ -42,7 +45,7 @@ async fn read_from_cache(state: &AppState, user_id: Uuid) -> Option<CachedUser> 
         Ok(Some(json_text)) => serde_json::from_str(&json_text).ok(),
         Ok(None) => None,
         Err(error) => {
-            eprintln!("warning: cache read failed, using database: {error}");
+            logger::warn(&format!("cache read failed, using database: {error}"));
             None
         }
     }
@@ -60,6 +63,6 @@ async fn save_to_cache(state: &AppState, user: &CachedUser) {
         .set_ex(user_key(user.id), json_text, state.cache_ttl_seconds)
         .await;
     if let Err(error) = result {
-        eprintln!("warning: cache write failed: {error}");
+        logger::warn(&format!("cache write failed: {error}"));
     }
 }

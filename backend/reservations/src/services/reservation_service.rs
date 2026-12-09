@@ -8,6 +8,7 @@ use crate::auth::current_user::CurrentUser;
 use crate::clients::{notifications, screenings};
 use crate::db::reservation_repository;
 use crate::errors::ApiError;
+use crate::logging::logger;
 use crate::models::requests::{CreateReservationRequest, SeatRequest, UpdateReservationRequest};
 use crate::models::reservation::{ReservationRow, STATUS_CANCELLED, STATUS_PAID, STATUS_PENDING};
 use crate::models::responses::{ReservationPage, ReservationResponse, TakenSeatsResponse};
@@ -117,6 +118,10 @@ pub async fn create_reservation(
         return Err(database_error.into());
     }
 
+    logger::info(&format!(
+        "reservation {} created for screening {}",
+        reservation.id, reservation.screening_id
+    ));
     notifications::send_reservation_message(
         state,
         reservation.user_id,
@@ -176,6 +181,7 @@ pub async fn pay_reservation(
         .ok_or_else(|| ApiError::conflict("only pending reservations can be paid"))?;
     transaction.commit().await?;
 
+    logger::info(&format!("reservation {} paid", reservation.id));
     notifications::send_reservation_message(
         state,
         reservation.user_id,
@@ -241,6 +247,7 @@ pub async fn cancel_reservation(
     .await?;
     transaction.commit().await?;
 
+    logger::info(&format!("reservation {reservation_id} cancelled"));
     // The message goes to the owner, also when an admin cancels it
     notifications::send_reservation_message(
         state,

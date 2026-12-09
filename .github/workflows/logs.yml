@@ -1,0 +1,61 @@
+name: logs service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/logs/**"
+      - ".github/workflows/logs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/logs/**"
+      - ".github/workflows/logs.yml"
+
+defaults:
+  run:
+    working-directory: backend/logs
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: m3d_logs
+          POSTGRES_PASSWORD: changeme
+          POSTGRES_DB: m3d_logs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U m3d_logs -d m3d_logs"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4.4.1-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: cinemago
+          RABBITMQ_DEFAULT_PASS: changeme
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 10
+    env:
+      TEST_DB_URL: postgres://m3d_logs:changeme@localhost:5432/m3d_logs
+      TEST_RABBITMQ_URL: amqp://cinemago:changeme@localhost:5672
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend/logs
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test -- --include-ignored

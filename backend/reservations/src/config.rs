@@ -6,6 +6,7 @@ pub struct Config {
     pub database_url: String,
     pub screenings_url: String,
     pub notifications_url: String,
+    pub rabbitmq_url: Option<String>,
 }
 
 impl Config {
@@ -19,6 +20,10 @@ impl Config {
                 .unwrap_or("http://screenings:8080".to_string()),
             notifications_url: env::var("NOTIFICATIONS_URL")
                 .unwrap_or("http://notifications:8080".to_string()),
+            // Empty = logs only go to stdout
+            rabbitmq_url: env::var("RABBITMQ_URL")
+                .ok()
+                .filter(|value| !value.trim().is_empty()),
         }
     }
 }

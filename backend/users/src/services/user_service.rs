@@ -8,6 +8,7 @@ use crate::auth::password;
 use crate::cache::user_cache;
 use crate::db::user_repository;
 use crate::errors::ApiError;
+use crate::logging::logger;
 use crate::models::requests::{PageQuery, UpdateRoleRequest, UpdateUserRequest};
 use crate::models::responses::{UserPage, UserResponse};
 use crate::models::user::{CachedUser, ROLE_ADMIN, ROLE_USER};
@@ -132,7 +133,7 @@ pub async fn seed_admin(pool: &PgPool, admin_email: &str, admin_password: &str) 
     user_repository::insert_user(pool, "Admin", &email, &password_hash, ROLE_ADMIN)
         .await
         .expect("could not create the admin user");
-    tracing::info!("created admin user {email}");
+    logger::info(&format!("created admin user {email}"));
 }
 
 // A user can change their own account, an admin can change any account

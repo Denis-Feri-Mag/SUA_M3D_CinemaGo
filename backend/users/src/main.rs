@@ -6,6 +6,7 @@ mod controllers;
 mod db;
 mod errors;
 mod extractors;
+mod logging;
 mod models;
 mod openapi;
 mod rate_limit;
@@ -21,20 +22,23 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use config::Config;
+use logging::logger;
 use rate_limit::RateLimiter;
 use state::AppState;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() {
-    // Logs go to stdout, change the level with RUST_LOG (default info)
+    // Only for messages from libraries like sqlx, our own logs use logging::logger
     tracing_subscriber::fmt()
         .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn")),
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,lapin=off")),
         )
         .init();
 
     let config = Config::from_env();
+    logger::init("users-service", config.rabbitmq_url.clone());
 
     let pool = db::connect(&config.database_url).await;
     db::create_tables(&pool).await;
@@ -69,7 +73,7 @@ async fn main() {
 
     let address = format!("0.0.0.0:{}", config.port);
     let listener = tokio::net::TcpListener::bind(&address).await.unwrap();
-    println!("users service running on {address}");
+    logger::info(&format!("users service running on {address}"));
     // connect info gives the client address to the rate limit
     axum::serve(
         listener,
