@@ -1,32 +1,63 @@
-// Calls to the reservations service.
+// Calls to the reservations service (owned by Denis).
 // The address comes from the RESERVATIONS_URL env variable, default http://reservations:8080 (Docker).
+// callService sends our X-Correlation-Id and logs the call and its answer.
+//
+// Reservations checks that the reservation belongs to the caller, so we always pass on
+// the X-User-Id and X-User-Role of the user who called us (userHeaders).
 
-const TIMEOUT_MS = 3000;
+const { HttpError } = require('../helpers');
+const logger = require('../logger');
+const { callService } = require('./call-service');
 
-// Sends POST /reservations/{id}/pay after a payment is paid, so the reservation becomes "paid".
-// We pass on the X-User-Id and X-User-Role of the caller, reservations checks that the
-// reservation belongs to them. If it fails we log a warning and return false,
-// the payment stays paid and the client can confirm the reservation again.
-async function markReservationPaid(reservationId, userHeaders) {
-  const reservationsUrl = process.env.RESERVATIONS_URL || 'http://reservations:8080';
-  const url = `${reservationsUrl}/reservations/${reservationId}/pay`;
+function reservationsUrl() {
+  return process.env.RESERVATIONS_URL || 'http://reservations:8080';
+}
+
+// Before a payment is created: GET /reservations/{id} must answer 200.
+//   404           -> 400 "reservation not found" (the client sent a wrong reservationId)
+//   403           -> 403 "not your reservation"
+//   no answer, timeout or any other status -> 503 "reservations service unavailable"
+async function checkReservationExists(reservationId, userHeaders) {
+  const url = `${reservationsUrl()}/reservations/${reservationId}`;
+
+  let answer;
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: userHeaders,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const text = await response.text().catch(() => '');
+    answer = await callService('reservations', url, { headers: userHeaders });
+  } catch {
+    // callService already logged why (down or timeout)
+    throw new HttpError(503, 'reservations service unavailable');
+  }
 
-    if (!response.ok) {
-      console.warn(`warning: reservations service answered ${response.status}: ${text}`);
+  if (answer.status === 404) {
+    logger.warn(`payment refused: reservation ${reservationId} not found`);
+    throw new HttpError(400, 'reservation not found');
+  }
+  if (answer.status === 403) {
+    logger.warn(`payment refused: reservation ${reservationId} belongs to another user`);
+    throw new HttpError(403, 'not your reservation');
+  }
+  if (!answer.ok) {
+    throw new HttpError(503, 'reservations service unavailable');
+  }
+}
+
+// After a payment is paid: POST /reservations/{id}/pay, so the reservation becomes "paid".
+// If it fails we log a warning and return false, the payment stays paid
+// and the client can confirm the reservation again.
+async function markReservationPaid(reservationId, userHeaders) {
+  const url = `${reservationsUrl()}/reservations/${reservationId}/pay`;
+  try {
+    const answer = await callService('reservations', url, { method: 'POST', headers: userHeaders });
+    if (!answer.ok) {
+      logger.warn(`reservation ${reservationId} not marked as paid, reservations answered ${answer.status}`);
       return false;
     }
+    logger.info(`reservation ${reservationId} marked as paid`);
     return true;
-  } catch (error) {
-    console.warn(`warning: could not reach reservations service at ${url}: ${error.message}`);
+  } catch {
+    logger.warn(`reservation ${reservationId} not marked as paid, reservations service unreachable`);
     return false;
   }
 }
 
-module.exports = { markReservationPaid };
+module.exports = { checkReservationExists, markReservationPaid };

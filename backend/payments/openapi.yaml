@@ -28,6 +28,11 @@ info:
 
     ## Other services
 
+    Before a new payment is created the service checks the reservation with `GET {RESERVATIONS_URL}/reservations/{reservationId}`
+    (same X-User-Id and X-User-Role, 3 second timeout). Unknown reservation: 400 `reservation not found`,
+    someone else's reservation: 403 `not your reservation`, reservations not reachable or broken: 503
+    `reservations service unavailable`.
+
     After a successful payment or refund the service calls `POST {NOTIFICATIONS_URL}/notifications`
     with `{ userId, title, message }` (3 second timeout). If that fails the payment still works,
     the answer then has `notificationSent: false`.
@@ -35,6 +40,17 @@ info:
     After a successful payment it also calls `POST {RESERVATIONS_URL}/reservations/{reservationId}/pay`
     with the same X-User-Id and X-User-Role, so the reservation becomes `paid`. If that fails the payment
     still stays paid and the answer has `reservationPaid: false`.
+
+    ## Logging and correlation id
+
+    Every request can send an optional `X-Correlation-Id` header. Without it (or when it does not look
+    like an id) the service makes a new UUID. The id is sent back in the `X-Correlation-Id` response header,
+    is in every log line of the request and is passed on to reservations and notifications, so their logs have the same id.
+
+    Every log goes to stdout and, as JSON, to RabbitMQ (exchange `cinemago-logs`, routing key `log`),
+    where the logs service collects it. A log line looks like:
+
+        2026-12-09 10:30:00,123 INFO http://localhost:8080/api/payments/7/pay Correlation: test-123 [payments-service] - payment 7 paid with card (card ending in 4242)
 
     ## Errors
 
@@ -52,12 +68,16 @@ tags:
 paths:
   /health:
     get:
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
       tags: [health]
       summary: Health check
       operationId: health
       security: []
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The service is running
           content:
             application/json:
@@ -71,6 +91,7 @@ paths:
       summary: List payments, newest first
       operationId: listPayments
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
         - name: status
@@ -84,6 +105,8 @@ paths:
         - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: One page of payments
           content:
             application/json:
@@ -94,9 +117,14 @@ paths:
     post:
       tags: [payments]
       summary: Create a pending payment for a reservation
-      description: The payment belongs to the logged in user (X-User-Id). A `userId` in the body is ignored.
+      description: |
+        The payment belongs to the logged in user (X-User-Id). A `userId` in the body is ignored.
+
+        The reservation must exist: the service asks `GET /reservations/{reservationId}` in the reservations service
+        first (with the caller's X-User-Id, X-User-Role and X-Correlation-Id).
       operationId: createPayment
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       requestBody:
@@ -108,19 +136,47 @@ paths:
         '201':
           description: Created with status `pending`
           headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
             Location:
               description: Path of the new payment, like /payments/7
               schema: { type: string }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '400':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
+          description: Bad body or invalid JSON, or `reservation not found` (the reservations service does not know this reservation)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                badBody: { value: { error: 'amount must be a number above 0 with at most 2 decimals' } }
+                reservationNotFound: { value: { error: reservation not found } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
+          description: '`not your reservation`: the reservation belongs to another user'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: not your reservation }
         '409':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: '`reservation already paid`'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
+          description: '`reservations service unavailable`: no answer in 3 seconds, or it answered with an error'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: reservations service unavailable }
   /payments/reservation/{reservationId}:
     parameters:
       - $ref: '#/components/parameters/ReservationId'
@@ -130,10 +186,13 @@ paths:
       description: A user who is not an admin only gets their own payments.
       operationId: getReservationPayments
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The payments, oldest first (empty list if there are none)
           content:
             application/json:
@@ -152,10 +211,13 @@ paths:
       description: Paid and refunded payments stay. A user who is not an admin only deletes their own payments.
       operationId: deleteReservationPayments
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: How many payments were deleted
           content:
             application/json:
@@ -174,10 +236,13 @@ paths:
       summary: Get one payment
       operationId: getPayment
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The payment
           content:
             application/json:
@@ -191,6 +256,7 @@ paths:
       summary: Change amount and method of a pending payment
       operationId: updatePayment
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       requestBody:
@@ -200,6 +266,8 @@ paths:
             schema: { $ref: '#/components/schemas/PaymentUpdate' }
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The changed payment
           content:
             application/json:
@@ -209,6 +277,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: '`only pending payments can be changed`'
           content:
             application/json:
@@ -218,15 +288,21 @@ paths:
       summary: Delete a pending or failed payment
       operationId: deletePayment
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       responses:
-        '204': { description: Deleted }
+        '204':
+          description: Deleted
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: '`only pending or failed payments can be deleted`'
           content:
             application/json:
@@ -242,6 +318,7 @@ paths:
         A card ending in `0000` is declined: the payment becomes `failed` and the answer is 402.
       operationId: payPayment
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       requestBody:
@@ -251,6 +328,8 @@ paths:
             schema: { $ref: '#/components/schemas/PayRequest' }
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: Paid. The reservation was marked as paid if `reservationPaid` is true, the notification was sent if `notificationSent` is true
           content:
             application/json:
@@ -259,6 +338,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '402':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: '`payment declined`, the payment is now `failed`'
           content:
             application/json:
@@ -269,6 +350,8 @@ paths:
                   payment: { $ref: '#/components/schemas/Payment' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: '`only pending or failed payments can be paid` or `reservation already paid`'
           content:
             application/json:
@@ -281,10 +364,13 @@ paths:
       summary: Refund a paid payment (admin)
       operationId: refundPayment
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: Refunded, the notification was sent if `notificationSent` is true
           content:
             application/json:
@@ -294,6 +380,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: '`only paid payments can be refunded`'
           content:
             application/json:
@@ -304,7 +392,21 @@ components:
       type: http
       scheme: bearer
       description: Only needed through the gateway
+  headers:
+    CorrelationId:
+      description: The correlation id of this request, the same one that is in all its log lines (see "Logging" in the description)
+      schema: { type: string, example: 4f1c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e }
   parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: |
+        Optional id that ties together the logs of one request in all services.
+        Letters, digits and . _ : - only, at most 100 characters. If it is missing (or does not
+        look like that) the service makes a new UUID. Either way it is sent back in the
+        X-Correlation-Id response header and on every call to another service.
+      schema: { type: string, maxLength: 100, example: test-123 }
     UserId:
       name: X-User-Id
       in: header
@@ -337,24 +439,32 @@ components:
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
   responses:
     Unauthorized:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: X-User-Id or X-User-Role is missing or invalid (through the gateway, the token is missing or invalid)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: authentication required }
     Forbidden:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: '`admin required`, `not your payment` or `you can only list your own payments`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: admin required }
     BadRequest:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: Bad path, query or body value, or invalid JSON
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: 'amount must be a number above 0 with at most 2 decimals' }
     NotFound:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: '`payment not found`'
       content:
         application/json:

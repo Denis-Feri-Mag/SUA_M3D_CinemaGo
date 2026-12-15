@@ -3,17 +3,41 @@
 // Run:  npm test   (calls send X-User-Id and X-User-Role like Traefik does)
 //   Starts the fake notifications and reservations service (tests/mock-services.js) and the service itself, then calls every endpoint.
 //   Needs a database: TEST_DB_URL (or DB_URL), default is the dev database on localhost:5436.
+//
+// Logging (Naloga 4): the tests check the X-Correlation-Id header, that the id reaches reservations
+// and notifications, the log line format on stdout and that no full card number is ever logged.
+// With TEST_RABBITMQ_URL (like amqp://cinemago:changeme@localhost:5672) they also bind a temporary
+// queue to the exchange cinemago-logs (routing key log) and check the logs that arrive there.
+//
+// Against a running service (for example docker-compose.matea-test.yml) only the logging tests run:
+//   BASE_URL=http://localhost:8085 MOCK_URL=http://localhost:8098 TEST_RABBITMQ_URL=... node tests/api-test.js
+//   That service must use the fake notifications and reservations service (tests/mock-services.js) at MOCK_URL.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { startMock, notifications, paidReservations, FAILING_USER, FAILING_RESERVATION_USER } = require('./mock-services');
+const {
+  startMock,
+  notifications,
+  paidReservations,
+  calls,
+  FAILING_USER,
+  FAILING_RESERVATION_USER,
+  MISSING_RESERVATION,
+  BROKEN_RESERVATION,
+  OTHER_USERS_RESERVATION,
+} = require('./mock-services');
+const logs = require('./log-checks');
 
 const MOCK_PORT = Number(process.env.MOCK_PORT) || 9105;
 const SERVICE_PORT = 18085;
-const baseUrl = `http://127.0.0.1:${SERVICE_PORT}`;
+const REMOTE = Boolean(process.env.BASE_URL); // test a service that is already running
+const baseUrl = process.env.BASE_URL || `http://127.0.0.1:${SERVICE_PORT}`;
 let child;
 let mock;
+const RABBITMQ_URL = process.env.TEST_RABBITMQ_URL;
+const serviceLines = []; // stdout lines of the service, only when we start it ourselves
+let logListener; // temporary RabbitMQ queue, only with TEST_RABBITMQ_URL
 
 // Headers of a logged in user, like Traefik sets them after checking the token
 function as(userId, role = 'user') {
@@ -21,8 +45,8 @@ function as(userId, role = 'user') {
 }
 
 // Calls are made as the test user unless other headers are given ({} = not logged in)
-async function call(method, urlPath, body, headers = USER) {
-  const options = { method, headers: { ...headers } };
+async function call(method, urlPath, body, headers = USER, extraHeaders = {}) {
+  const options = { method, headers: { ...headers, ...extraHeaders } };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = typeof body === 'string' ? body : JSON.stringify(body);
@@ -32,6 +56,12 @@ async function call(method, urlPath, body, headers = USER) {
   let json;
   try { json = JSON.parse(text); } catch { json = undefined; }
   return { status: response.status, body: json, text, headers: response.headers };
+}
+
+// The calls the fake notifications and reservations service got, with the X-Correlation-Id of each
+async function mockCalls() {
+  if (!REMOTE) return calls;
+  return (await fetch(`${process.env.MOCK_URL}/calls`)).json();
 }
 
 function expectStatus(result, status) {
@@ -47,9 +77,18 @@ async function startService() {
   const dbUrl = process.env.TEST_DB_URL || process.env.DB_URL
     || 'postgres://m3d_payments:changeme@localhost:5436/m3d_payments';
   child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(SERVICE_PORT), DB_URL: dbUrl, NOTIFICATIONS_URL: `http://127.0.0.1:${MOCK_PORT}`, RESERVATIONS_URL: `http://127.0.0.1:${MOCK_PORT}` },
-    stdio: ['ignore', 'inherit', 'inherit'],
+    env: {
+      ...process.env,
+      PORT: String(SERVICE_PORT),
+      DB_URL: dbUrl,
+      NOTIFICATIONS_URL: `http://127.0.0.1:${MOCK_PORT}`,
+      RESERVATIONS_URL: `http://127.0.0.1:${MOCK_PORT}`,
+      RABBITMQ_URL: RABBITMQ_URL || '',
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
+  // Show the service logs like before, and keep every line for the format test
+  logs.collectLines(child.stdout, serviceLines);
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
       if ((await fetch(`${baseUrl}/health`)).ok) return;
@@ -60,7 +99,8 @@ async function startService() {
 }
 
 const tests = [];
-const test = (name, fn) => tests.push({ name, fn });
+// remote: true = also runs against a service that is already running (BASE_URL)
+const test = (name, fn, { remote = false } = {}) => tests.push({ name, fn, remote });
 
 // Random reservation and user ids, so repeated runs do not meet old payments in the database
 const reservation = 100000 + Math.floor(Math.random() * 1000000000);
@@ -325,9 +365,134 @@ test('unknown paths give 404 json', async () => {
   expectError(await call('GET', '/nothing/here', undefined, {}), 404, 'not found');
 });
 
-test('notifications and reservations stopped: payment still works', async () => {
-  await new Promise((resolve) => { mock.closeAllConnections(); mock.close(resolve); });
+// ---------- logging and correlation id (Naloga 4) ----------
+
+const SERVICE = 'payments-service';
+// A new id for every test run, so old logs in RabbitMQ or in the mock never match
+const runId = `test-${Date.now()}`;
+const logUser = randomUUID();
+const LOG_USER = as(logUser);
+const logReservation = reservation + 50;
+let loggedPayment; // paid with the id `${runId}-pay`
+
+test('a request without X-Correlation-Id gets a new id in the response', async () => {
+  const result = await call('GET', '/payments?pageSize=1', undefined, LOG_USER);
+  expectStatus(result, 200);
+  assert.match(result.headers.get('x-correlation-id') || '', logs.UUID, 'a new UUID');
+  const other = await call('GET', '/payments?pageSize=1', undefined, LOG_USER);
+  assert.notEqual(other.headers.get('x-correlation-id'), result.headers.get('x-correlation-id'), 'every request its own id');
+}, { remote: true });
+
+test('a request with X-Correlation-Id: test-123 gets the same id back', async () => {
+  const result = await call('GET', '/payments?pageSize=1', undefined, LOG_USER, { 'X-Correlation-Id': 'test-123' });
+  expectStatus(result, 200);
+  assert.equal(result.headers.get('x-correlation-id'), 'test-123');
+  // also on errors (401 without user headers)
+  const noUser = await call('GET', '/payments', undefined, {}, { 'X-Correlation-Id': 'test-123' });
+  expectStatus(noUser, 401);
+  assert.equal(noUser.headers.get('x-correlation-id'), 'test-123');
+  // an id that could break the log line is replaced by a new UUID
+  const bad = await call('GET', '/payments?pageSize=1', undefined, LOG_USER, { 'X-Correlation-Id': 'bad id [x]' });
+  assert.match(bad.headers.get('x-correlation-id'), logs.UUID);
+}, { remote: true });
+
+test('POST /payments checks the reservation in the reservations service', async () => {
+  const body = { amount: 5, method: 'paypal' };
+  expectError(await call('POST', '/payments', { ...body, reservationId: MISSING_RESERVATION }, LOG_USER), 400, 'reservation not found');
+  expectError(await call('POST', '/payments', { ...body, reservationId: OTHER_USERS_RESERVATION }, LOG_USER), 403, 'not your reservation');
+  expectError(await call('POST', '/payments', { ...body, reservationId: BROKEN_RESERVATION }, LOG_USER), 503, 'reservations service unavailable');
+  const list = await call('GET', '/payments', undefined, LOG_USER);
+  assert.equal(list.body.total, 0, 'no payment was created');
+}, { remote: true });
+
+test('the same id reaches reservations and notifications', async () => {
+  const createId = `${runId}-create`;
+  const created = await call('POST', '/payments', { reservationId: logReservation, amount: 12, method: 'card' }, LOG_USER, { 'X-Correlation-Id': createId });
+  expectStatus(created, 201);
+  assert.equal(created.headers.get('x-correlation-id'), createId);
+
+  const payId = `${runId}-pay`;
+  const paid = await call('PUT', `/payments/${created.body.id}/pay`, { cardNumber: GOOD_CARD }, LOG_USER, { 'X-Correlation-Id': payId });
+  expectStatus(paid, 200);
+  assert.equal(paid.headers.get('x-correlation-id'), payId);
+  assert.equal(paid.body.reservationPaid, true);
+  assert.equal(paid.body.notificationSent, true);
+  loggedPayment = paid.body;
+
+  const received = await mockCalls();
+  const sent = (id) => received.filter((c) => c.correlationId === id).map((c) => `${c.method} ${c.path}`);
+  assert.deepEqual(sent(createId), [`GET /reservations/${logReservation}`]);
+  assert.deepEqual(sent(payId), [`POST /reservations/${logReservation}/pay`, 'POST /notifications']);
+}, { remote: true });
+
+// Only when this script started the service: we can read its stdout
+test('log lines on stdout have the format of docs/CONVENTIONS.md, no card numbers', async () => {
+  const payId = `${runId}-pay`;
+  const lines = await logs.waitFor(() => {
+    const found = serviceLines.filter((line) => line.includes(`Correlation: ${payId} `));
+    return found.some((line) => / PUT \/payments\/\d+\/pay 200 in /.test(line)) && found;
+  }, 'the stdout lines of the pay request');
+  const parsed = lines.map((line) => logs.checkLine(line, SERVICE, payId));
+  const messages = parsed.map((p) => p.message);
+  const id = loggedPayment.id;
+  assert.ok(messages.includes(`PUT /payments/${id}/pay called`), 'start of the request');
+  assert.ok(messages.includes(`payment ${id} paid with card (card ending in 4242)`), 'business event');
+  assert.ok(messages.some((m) => /^Calling reservations POST http:\/\/\S+\/reservations\/\d+\/pay$/.test(m)), 'call to reservations');
+  assert.ok(messages.some((m) => /^POST http:\/\/\S+\/notifications answered 201 in \d+ ms$/.test(m)), 'answer of notifications');
+  assert.ok(messages.includes('notification "Payment successful" sent'));
+  assert.ok(parsed.every((p) => p.url === `${baseUrl}/payments/${id}/pay`), 'full url of the request');
+
+  // Startup logs are outside of a request: url and id are "-"
+  const startup = serviceLines.find((line) => line.includes('payments service listening on port'));
+  assert.equal(logs.checkLine(startup, SERVICE, '-').url, '-');
+
+  // Never a full card number, not even of a declined card
+  for (const card of [GOOD_CARD, DECLINED_CARD]) {
+    assert.ok(!serviceLines.some((line) => line.includes(card)), `card number ${card} is in the logs`);
+  }
+  assert.ok(!serviceLines.some((line) => line.includes('GET /health')), '/health is not logged');
+});
+
+if (RABBITMQ_URL) {
+  test('logs arrive in RabbitMQ (exchange cinemago-logs, routing key log) with the right id', async () => {
+    const payId = `${runId}-pay`;
+    const entries = await logs.waitFor(() => {
+      const found = logListener.entriesFor(payId);
+      return found.some((m) => /^PUT \/payments\/\d+\/pay 200 in /.test(m.entry.message)) && found;
+    }, `the RabbitMQ logs with id ${payId}`);
+    for (const message of entries) logs.checkEntry(message, SERVICE, payId);
+    const messages = entries.map((m) => m.entry.message);
+    assert.ok(messages.includes(`payment ${loggedPayment.id} paid with card (card ending in 4242)`));
+    assert.ok(messages.includes(`reservation ${logReservation} marked as paid`));
+    assert.ok(messages.includes('notification "Payment successful" sent'));
+
+    // 4xx is WARN, 5xx and a broken service ERROR
+    const failId = `${runId}-broken`;
+    await call('POST', '/payments', { reservationId: BROKEN_RESERVATION, amount: 1, method: 'paypal' }, LOG_USER, { 'X-Correlation-Id': failId });
+    const failEntries = await logs.waitFor(() => {
+      const found = logListener.entriesFor(failId);
+      return found.some((m) => m.entry.message.startsWith('POST /payments 503 in')) && found;
+    }, 'the logs of the broken reservations call');
+    for (const message of failEntries) logs.checkEntry(message, SERVICE, failId);
+    const byLevel = (level) => failEntries.filter((m) => m.entry.level === level).map((m) => m.entry.message);
+    assert.ok(byLevel('ERROR').some((m) => /^GET http:\/\/\S+\/reservations\/8 answered 500 in \d+ ms$/.test(m)), byLevel('ERROR').join(' | '));
+    assert.ok(byLevel('ERROR').some((m) => /^POST \/payments 503 in \d+ ms$/.test(m)));
+
+    // No full card number in any message
+    assert.ok(!logListener.messages.some((m) => JSON.stringify(m.entry).includes(GOOD_CARD)));
+  }, { remote: true });
+}
+
+test('notifications and reservations stopped: paying still works, a new payment gives 503', async () => {
+  // Created while reservations still answers
   const created = await call('POST', '/payments', { reservationId: resCleanup, amount: 1, method: 'paypal' });
+  expectStatus(created, 201);
+  await new Promise((resolve) => { mock.closeAllConnections(); mock.close(resolve); });
+
+  // Without reservations we cannot check a new reservation
+  expectError(await call('POST', '/payments', { reservationId: resCleanup + 100, amount: 1, method: 'paypal' }),
+    503, 'reservations service unavailable');
+
   const result = await call('PUT', `/payments/${created.body.id}/pay`, {});
   expectStatus(result, 200);
   assert.equal(result.body.status, 'paid');
@@ -336,10 +501,28 @@ test('notifications and reservations stopped: payment still works', async () => 
 });
 
 async function main() {
-  mock = await startMock(MOCK_PORT);
-  await startService();
+  if (!REMOTE) {
+    mock = await startMock(MOCK_PORT);
+    await startService();
+  } else if (!process.env.MOCK_URL) {
+    throw new Error('with BASE_URL also set MOCK_URL (the fake notifications and reservations service)');
+  }
+  if (RABBITMQ_URL) {
+    logListener = await logs.startLogListener(RABBITMQ_URL);
+    // The service connects to RabbitMQ in the background: wait until its logs arrive
+    await logs.waitFor(async () => {
+      const probe = `probe-${Date.now()}`;
+      await call('GET', '/payments?pageSize=1', undefined, USER, { 'X-Correlation-Id': probe });
+      await logs.sleep(300);
+      return logListener.entriesFor(probe).length > 0;
+    }, 'the service to send logs to RabbitMQ', 20000);
+  } else {
+    console.log('(TEST_RABBITMQ_URL is not set, the RabbitMQ test is skipped)');
+  }
+  // Against a running service only the tests that do not need our own mock in this process
+  const toRun = REMOTE ? tests.filter((t) => t.remote) : tests;
   let failed = 0;
-  for (const { name, fn } of tests) {
+  for (const { name, fn } of toRun) {
     try {
       await fn();
       console.log(`ok     ${name}`);
@@ -348,7 +531,8 @@ async function main() {
       console.log(`FAILED ${name}\n       ${error.message}`);
     }
   }
-  console.log(`\n${tests.length - failed} of ${tests.length} tests passed`);
+  console.log(`\n${toRun.length - failed} of ${toRun.length} tests passed`);
+  if (logListener) await logListener.close();
   if (child) child.kill();
   process.exit(failed ? 1 : 0);
 }

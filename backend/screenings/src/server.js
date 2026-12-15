@@ -1,12 +1,19 @@
-// Starts the screenings service: waits for the database, creates the tables, then listens.
+// Starts the screenings service: connects to RabbitMQ for the logs, waits for the database,
+// creates the tables, then listens.
 
 const { createApp } = require('./app');
 const { pool, waitForDatabase, createTables } = require('./db');
+const logger = require('./logger');
+const { startRabbit, stopRabbit } = require('./rabbit');
 
 // In Docker every service listens on 8080, locally .env sets 8083
 const PORT = Number(process.env.PORT) || 8080;
 
 async function start() {
+  // RabbitMQ first, so the startup logs reach it too once it is connected.
+  // It connects in the background: the service also starts (and keeps working) without RabbitMQ.
+  startRabbit(logger.log);
+
   if (!process.env.DB_URL) {
     throw new Error('DB_URL is not set');
   }
@@ -18,15 +25,20 @@ async function start() {
   await createTables();
 
   const server = createApp().listen(PORT, () => {
-    console.log(`screenings service listening on port ${PORT}`);
+    logger.info(`screenings service listening on port ${PORT}`);
   });
 
   // Docker sends SIGTERM on "docker compose down", Ctrl+C sends SIGINT.
-  // We stop taking new requests, finish the open ones, then close the database pool.
+  // We stop taking new requests, finish the open ones, then close the database pool
+  // and the RabbitMQ connection (this also sends the last logs).
+  let shuttingDown = false;
   function shutdown(signal) {
-    console.log(`${signal} received, shutting down`);
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info(`${signal} received, shutting down`);
     server.close(async () => {
       await pool.end();
+      await stopRabbit();
       process.exit(0);
     });
     // If something hangs, stop anyway after 10 s
@@ -36,7 +48,8 @@ async function start() {
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-start().catch((error) => {
-  console.error('could not start:', error.message);
+start().catch(async (error) => {
+  logger.error(`could not start: ${error.message}`);
+  await stopRabbit();
   process.exit(1);
 });

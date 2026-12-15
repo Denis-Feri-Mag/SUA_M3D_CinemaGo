@@ -1,10 +1,10 @@
 // Calls to the movies service (owned by Marija).
 // The address comes from the MOVIES_URL env variable, like http://movies:8080 in Docker.
+// callService sends our X-Correlation-Id and logs the call and its answer.
 
 const { HttpError } = require('../helpers');
-
-// Wait at most 3 seconds for the movies service
-const TIMEOUT_MS = 3000;
+const logger = require('../logger');
+const { callService } = require('./call-service');
 
 // Asks the movies service if the movie exists: GET /movies/{id}.
 // 200 = exists, 404 = 404 "movie not found" for our client,
@@ -12,23 +12,19 @@ const TIMEOUT_MS = 3000;
 async function checkMovieExists(movieId) {
   const url = `${process.env.MOVIES_URL}/movies/${movieId}`;
 
-  let response;
+  let answer;
   try {
-    // fetch is built into Node 22, AbortSignal.timeout stops the call after 3 s
-    response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch (error) {
-    console.warn(`warning: could not reach movies service at ${url}: ${error.message}`);
+    answer = await callService('movies', url);
+  } catch {
+    // callService already logged why (down or timeout)
     throw new HttpError(503, 'movies service unavailable');
   }
 
-  // We do not need the body, but reading it frees the connection
-  await response.text().catch(() => '');
-
-  if (response.status === 404) {
+  if (answer.status === 404) {
+    logger.warn(`movie ${movieId} not found`);
     throw new HttpError(404, 'movie not found');
   }
-  if (!response.ok) {
-    console.warn(`warning: movies service answered ${response.status} for ${url}`);
+  if (!answer.ok) {
     throw new HttpError(503, 'movies service unavailable');
   }
 }

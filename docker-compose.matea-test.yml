@@ -1,14 +1,23 @@
 # Test setup for screenings and payments ONLY (Matea), separate from the main compose files.
-# Uses a tiny mock instead of the real movies and notifications services,
-# so both services can be tested before those services exist.
+# Uses tiny mocks instead of the real movies, notifications and reservations services,
+# so both services can be tested alone. RabbitMQ is the real one, for the logs.
 #
 #   docker compose -f docker-compose.matea-test.yml up --build -d --wait
-#   (try them on http://localhost:8083/docs and http://localhost:8085/docs)
+#   (try them on http://localhost:8083/docs and http://localhost:8085/docs,
+#    RabbitMQ UI on http://localhost:15672 with cinemago / testpassword)
 #   docker compose -f docker-compose.matea-test.yml down -v
 #
-# Ports on your machine: screenings 8083, payments 8085, mock 8099
-# (http://localhost:8099/notifications shows the notifications payments sent).
+# Ports on your machine: screenings 8083, payments 8085, mock for screenings 8099, mock for payments 8098,
+# screenings-db 5434, payments-db 5436, RabbitMQ 5672 and 15672.
+# http://localhost:8099/calls and http://localhost:8098/calls show every call with its X-Correlation-Id.
 # Stop the main dev stack first if it uses the same ports.
+#
+# Run the tests (bash, from the service folder):
+#   TEST_DB_URL=postgres://m3d_screenings:testpassword@localhost:5434/m3d_screenings \
+#   TEST_RABBITMQ_URL=amqp://cinemago:testpassword@localhost:5672 npm test
+#   (the same for payments with m3d_payments and port 5436)
+# Against the containers: BASE_URL=http://localhost:8083 MOCK_URL=http://localhost:8099 TEST_RABBITMQ_URL=... npm test
+# (payments: BASE_URL=http://localhost:8085 MOCK_URL=http://localhost:8098)
 
 name: m3d-matea-test
 
@@ -24,17 +33,48 @@ services:
     ports:
       - "8099:8080"
 
+  # Fake notifications and reservations for payments (GET /reservations/{id}, POST /reservations/{id}/pay)
+  payments-mock:
+    image: node:22-alpine
+    command: ["node", "/mock/mock-services.js"]
+    environment:
+      MOCK_PORT: 8080
+    volumes:
+      - ./backend/payments/tests/mock-services.js:/mock/mock-services.js:ro
+    ports:
+      - "8098:8080"
+
+  # Same image and healthcheck as in docker-compose.yml
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: cinemago
+      RABBITMQ_DEFAULT_PASS: testpassword
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
   screenings:
     build: ./backend/screenings
     environment:
       PORT: 8080
       DB_URL: postgres://m3d_screenings:testpassword@screenings-db:5432/m3d_screenings
       MOVIES_URL: http://mock:8080
+      RABBITMQ_URL: amqp://cinemago:testpassword@rabbitmq:5672
     depends_on:
       screenings-db:
         condition: service_healthy
       mock:
         condition: service_started
+      rabbitmq:
+        condition: service_healthy
     ports:
       - "8083:8080"
 
@@ -49,18 +89,24 @@ services:
       test: ["CMD-SHELL", "pg_isready -U m3d_screenings -d m3d_screenings"]
       interval: 5s
       retries: 10
+    ports:
+      - "5434:5432"
 
   payments:
     build: ./backend/payments
     environment:
       PORT: 8080
       DB_URL: postgres://m3d_payments:testpassword@payments-db:5432/m3d_payments
-      NOTIFICATIONS_URL: http://mock:8080
+      NOTIFICATIONS_URL: http://payments-mock:8080
+      RESERVATIONS_URL: http://payments-mock:8080
+      RABBITMQ_URL: amqp://cinemago:testpassword@rabbitmq:5672
     depends_on:
       payments-db:
         condition: service_healthy
-      mock:
+      payments-mock:
         condition: service_started
+      rabbitmq:
+        condition: service_healthy
     ports:
       - "8085:8080"
 
@@ -75,3 +121,5 @@ services:
       test: ["CMD-SHELL", "pg_isready -U m3d_payments -d m3d_payments"]
       interval: 5s
       retries: 10
+    ports:
+      - "5436:5432"

@@ -13,6 +13,7 @@
     "test": "node tests/api-test.js"
   },
   "dependencies": {
+    "amqplib": "^2.4.4",
     "express": "^4.21.2",
     "js-yaml": "^4.1.0",
     "pg": "^8.13.1",

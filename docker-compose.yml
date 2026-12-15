@@ -207,8 +207,11 @@ services:
       PORT: 8080
       DB_URL: postgres://m3d_screenings:${SCREENINGS_DB_PASSWORD}@screenings-db:5432/m3d_screenings
       MOVIES_URL: ${MOVIES_URL:-http://movies:8080}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
     depends_on:
       screenings-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     deploy:
       resources:
@@ -317,8 +320,11 @@ services:
       DB_URL: postgres://m3d_payments:${PAYMENTS_DB_PASSWORD}@payments-db:5432/m3d_payments
       NOTIFICATIONS_URL: ${NOTIFICATIONS_URL:-http://notifications:8080}
       RESERVATIONS_URL: ${RESERVATIONS_URL:-http://reservations:8080}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
     depends_on:
       payments-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     deploy:
       resources:

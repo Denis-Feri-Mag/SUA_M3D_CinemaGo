@@ -14,7 +14,8 @@
 const express = require('express');
 const { pool } = require('../db');
 const { sendNotification } = require('../clients/notifications');
-const { markReservationPaid } = require('../clients/reservations');
+const { checkReservationExists, markReservationPaid } = require('../clients/reservations');
+const logger = require('../logger');
 const {
   HttpError,
   asyncHandler,
@@ -173,6 +174,7 @@ router.delete('/reservation/:reservationId', asyncHandler(async (req, res) => {
      WHERE reservation_id = $1 AND status IN ('pending', 'failed') AND ($2::uuid IS NULL OR user_id = $2)`,
     [reservationId, user.isAdmin ? null : user.id],
   );
+  logger.info(`${result.rowCount} pending or failed payments of reservation ${reservationId} deleted`);
   res.json({ reservationId, deleted: result.rowCount });
 }));
 
@@ -187,6 +189,8 @@ router.get('/:id', asyncHandler(async (req, res) => {
 
 // POST /payments  create a pending payment for a reservation.
 // The payment belongs to the logged in user. A userId in the body is ignored (older clients still send it).
+// The reservation must exist in the reservations service (GET /reservations/{id}):
+// unknown reservation = 400, someone else's = 403, reservations not reachable = 503.
 router.post('/', asyncHandler(async (req, res) => {
   const user = requireUser(req);
   const body = requireObject(req.body);
@@ -200,8 +204,11 @@ router.post('/', asyncHandler(async (req, res) => {
     [reservationId],
   );
   if (paid.rowCount > 0) {
+    logger.warn(`payment refused: reservation ${reservationId} is already paid`);
     throw new HttpError(409, 'reservation already paid');
   }
+
+  await checkReservationExists(reservationId, { 'X-User-Id': user.id, 'X-User-Role': user.role });
 
   const result = await pool.query(
     `INSERT INTO payments (reservation_id, user_id, amount, method)
@@ -210,6 +217,7 @@ router.post('/', asyncHandler(async (req, res) => {
     [reservationId, userId, amount, method],
   );
   const created = toPayment(result.rows[0]);
+  logger.info(`payment ${created.id} created for reservation ${reservationId} (${method}, ${amount.toFixed(2)} EUR)`);
   res.status(201).location(`/payments/${created.id}`).json(created);
 }));
 
@@ -230,6 +238,7 @@ router.post('/:id/refund', asyncHandler(async (req, res) => {
   }
 
   const payment = toPayment(result.rows[0]);
+  logger.info(`payment ${id} refunded`);
   const notificationSent = await sendNotification(
     payment.userId,
     'Payment refunded',
@@ -258,6 +267,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (result.rowCount === 0) {
     await notFoundOrConflict(id, 'only pending payments can be changed');
   }
+  logger.info(`payment ${id} changed (${method}, ${amount.toFixed(2)} EUR)`);
   res.json(toPayment(result.rows[0]));
 }));
 
@@ -301,9 +311,12 @@ router.put('/:id/pay', asyncHandler(async (req, res) => {
   const payment = toPayment(result.rows[0]);
 
   if (declined) {
+    logger.warn(`payment ${id} declined, card ending in ${cardLast4}`);
     // 402 Payment Required: the card was declined, the payment is now "failed"
     throw new HttpError(402, 'payment declined', { payment });
   }
+
+  logger.info(`payment ${id} paid with ${current.method}${cardLast4 ? ` (card ending in ${cardLast4})` : ''}`);
 
   // Tell reservations that the reservation is paid now
   const reservationPaid = await markReservationPaid(payment.reservationId, {
@@ -333,6 +346,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   if (result.rowCount === 0) {
     await notFoundOrConflict(id, 'only pending or failed payments can be deleted');
   }
+  logger.info(`payment ${id} deleted`);
   res.status(204).end();
 }));
 

@@ -8,6 +8,8 @@ const yaml = require('js-yaml');
 const swaggerUi = require('swagger-ui-express');
 const paymentsRouter = require('./routes/payments');
 const { HttpError } = require('./helpers');
+const logger = require('./logger');
+const { correlationMiddleware } = require('./correlation');
 
 // The OpenAPI spec is written once in openapi.yaml and also served as JSON,
 // so /openapi.yaml and /openapi.json always say the same thing.
@@ -19,6 +21,10 @@ function createApp() {
 
   // Do not tell everyone that we use Express
   app.disable('x-powered-by');
+
+  // First of all: correlation id and request logs, so every request below has them
+  // (also bad JSON bodies and unknown paths)
+  app.use(correlationMiddleware);
 
   // Read JSON bodies, at most 10 kB
   app.use(express.json({ limit: '10kb' }));
@@ -52,10 +58,12 @@ function createApp() {
     }
     // 23505 = PostgreSQL "unique violation", the only unique rule is one paid payment per reservation
     if (error.code === '23505') {
+      logger.warn('reservation already paid (caught by the database unique rule)');
       return res.status(409).json({ error: 'reservation already paid' });
     }
-    // Anything else is a bug or a database problem: log it, but do not show details to the client
-    console.error('unexpected error:', error);
+    // Anything else is a bug or a database problem: log only the message as ERROR
+    // (no stack trace, no request body) and do not show any details to the client
+    logger.error(`unexpected error in ${req.method} ${req.path}: ${error.message}`);
     return res.status(500).json({ error: 'internal error' });
   });
 

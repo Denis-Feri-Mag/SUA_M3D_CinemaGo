@@ -8,6 +8,8 @@
 //                           userId 00000000-0000-0000-0000-000000000000 answers 500 (to test failures)
 //   GET    /notifications   the saved notifications, ?userId= filters them
 //   GET    /health          { status: "ok" }
+//   GET    /calls           every call the mock got with its X-Correlation-Id header (newest last),
+//                           so the tests can check that screenings passes the id on
 //
 // Run it alone (for Docker):  node tests/mock-services.js   (port PORT, default 8080)
 // api-test.js starts it by itself.
@@ -18,6 +20,7 @@ const UNKNOWN_MOVIE = 99;
 const BROKEN_MOVIE = 6;
 const FAILING_USER = '00000000-0000-0000-0000-000000000000';
 const notifications = [];
+const calls = []; // { method, path, correlationId }
 
 function sendJson(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -26,7 +29,14 @@ function sendJson(res, status, body) {
 
 function handler(req, res) {
   const url = new URL(req.url, 'http://mock');
-  if (require.main === module) console.log(`${req.method} ${req.url}`);
+  if (require.main === module) console.log(`${req.method} ${req.url} Correlation: ${req.headers['x-correlation-id']}`);
+
+  if (req.method === 'GET' && url.pathname === '/calls') {
+    return sendJson(res, 200, calls);
+  }
+  if (url.pathname !== '/health') {
+    calls.push({ method: req.method, path: url.pathname, correlationId: req.headers['x-correlation-id'] || null });
+  }
 
   if (req.method === 'GET' && url.pathname === '/health') {
     return sendJson(res, 200, { status: 'ok' });
@@ -79,7 +89,7 @@ function startMock(port) {
   });
 }
 
-module.exports = { startMock, notifications, UNKNOWN_MOVIE, BROKEN_MOVIE, FAILING_USER };
+module.exports = { startMock, notifications, calls, UNKNOWN_MOVIE, BROKEN_MOVIE, FAILING_USER };
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 8080;

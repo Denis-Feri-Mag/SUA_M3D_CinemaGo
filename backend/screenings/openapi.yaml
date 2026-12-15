@@ -27,6 +27,17 @@ info:
     `POST /screenings` and `PUT /screenings/{id}` (when the movie changes) call `GET {MOVIES_URL}/movies/{id}`
     with a 3 second timeout. 404 there gives 404 `movie not found`, no answer gives 503.
 
+    ## Logging and correlation id
+
+    Every request can send an optional `X-Correlation-Id` header. Without it (or when it does not look
+    like an id) the service makes a new UUID. The id is sent back in the `X-Correlation-Id` response header,
+    is in every log line of the request and is passed on to movies, so their logs have the same id.
+
+    Every log goes to stdout and, as JSON, to RabbitMQ (exchange `cinemago-logs`, routing key `log`),
+    where the logs service collects it. A log line looks like:
+
+        2026-12-09 10:30:00,123 INFO http://localhost:8080/api/screenings/3 Correlation: test-123 [screenings-service] - GET /screenings/3 200 in 4 ms
+
     ## Errors
 
     Every error is JSON like `{ "error": "screening not found" }`.
@@ -42,11 +53,15 @@ tags:
 paths:
   /health:
     get:
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
       tags: [health]
       summary: Health check
       operationId: health
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The service is running
           content:
             application/json:
@@ -60,6 +75,7 @@ paths:
       summary: List screenings, ordered by start time
       operationId: listScreenings
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - name: movieId
           in: query
           description: Only screenings of this movie
@@ -68,6 +84,8 @@ paths:
         - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: One page of screenings
           content:
             application/json:
@@ -79,6 +97,7 @@ paths:
       description: The movie must exist in the movies service.
       operationId: createScreening
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
@@ -91,6 +110,7 @@ paths:
         '201':
           description: Created
           headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
             Location:
               description: Path of the new screening, like /screenings/7
               schema: { type: string }
@@ -106,11 +126,15 @@ paths:
     parameters:
       - $ref: '#/components/parameters/ScreeningId'
     get:
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
       tags: [screenings]
       summary: Get one screening
       operationId: getScreening
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The screening
           content:
             application/json:
@@ -123,6 +147,7 @@ paths:
       description: The hall size cannot be changed. When movieId changes, the movies service is asked again.
       operationId: updateScreening
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
@@ -133,6 +158,8 @@ paths:
             schema: { $ref: '#/components/schemas/ScreeningUpdate' }
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The changed screening
           content:
             application/json:
@@ -147,16 +174,22 @@ paths:
       summary: Delete a screening without bookings
       operationId: deleteScreening
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       responses:
-        '204': { description: Deleted }
+        '204':
+          description: Deleted
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The screening has booked seats (`screening has bookings`)
           content:
             application/json:
@@ -165,11 +198,15 @@ paths:
     parameters:
       - $ref: '#/components/parameters/ScreeningId'
     get:
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
       tags: [bookings]
       summary: All seats of the hall and if they are free
       operationId: getSeats
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: Seat map
           content:
             application/json:
@@ -185,6 +222,7 @@ paths:
       description: All seats are booked in one transaction, or none of them.
       operationId: createBooking
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
@@ -197,6 +235,7 @@ paths:
         '201':
           description: Seats booked
           headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
             Location:
               description: Path of the booking, like /screenings/7/bookings/12
               schema: { type: string }
@@ -212,11 +251,15 @@ paths:
       - $ref: '#/components/parameters/ScreeningId'
       - $ref: '#/components/parameters/ReservationId'
     get:
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
       tags: [bookings]
       summary: Seats of one reservation
       operationId: getBooking
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The booking
           content:
             application/json:
@@ -229,6 +272,7 @@ paths:
       description: The old seats are freed and the new ones booked in one transaction. If a new seat is taken nothing changes.
       operationId: updateBooking
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
@@ -239,6 +283,8 @@ paths:
             schema: { $ref: '#/components/schemas/BookingUpdate' }
       responses:
         '200':
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
           description: The new seats
           content:
             application/json:
@@ -252,11 +298,15 @@ paths:
       summary: Free the seats of a reservation
       operationId: deleteBooking
       parameters:
+        - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/UserRole'
       security: [{ bearerAuth: [] }]
       responses:
-        '204': { description: Seats are free again }
+        '204':
+          description: Seats are free again
+          headers:
+            X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -266,7 +316,21 @@ components:
       type: http
       scheme: bearer
       description: Only needed through the gateway
+  headers:
+    CorrelationId:
+      description: The correlation id of this request, the same one that is in all its log lines (see "Logging" in the description)
+      schema: { type: string, example: 4f1c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e }
   parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: |
+        Optional id that ties together the logs of one request in all services.
+        Letters, digits and . _ : - only, at most 100 characters. If it is missing (or does not
+        look like that) the service makes a new UUID. Either way it is sent back in the
+        X-Correlation-Id response header and on every call to another service.
+      schema: { type: string, maxLength: 100, example: test-123 }
     UserId:
       name: X-User-Id
       in: header
@@ -299,36 +363,48 @@ components:
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
   responses:
     Unauthorized:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: X-User-Id or X-User-Role is missing or invalid (through the gateway, the token is missing or invalid)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: authentication required }
     Forbidden:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: '`admin required`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: admin required }
     BadRequest:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: Bad path, query or body value, or invalid JSON
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: 'id must be a positive integer' }
     NotFound:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: '`screening not found`, `booking not found` or `movie not found`'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: 'screening not found' }
     MoviesUnavailable:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: The movies service did not answer in 3 seconds (`movies service unavailable`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: 'movies service unavailable' }
     BookingConflict:
+      headers:
+        X-Correlation-Id: { $ref: '#/components/headers/CorrelationId' }
       description: |
         `seat already taken` (with the list `takenSeats`) or
         `reservation already has seats in this screening` (use PUT to change them)
