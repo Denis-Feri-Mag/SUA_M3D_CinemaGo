@@ -4,6 +4,7 @@
 const express = require('express');
 const { pool, withTransaction } = require('../db');
 const { checkMovieExists } = require('../clients/movies');
+const logger = require('../logger');
 const {
   HttpError,
   asyncHandler,
@@ -146,6 +147,8 @@ async function checkSeatsAreFree(client, screeningId, seats) {
   );
   if (result.rowCount > 0) {
     const takenSeats = sortSeats(result.rows.map(toSeat));
+    const list = takenSeats.map((seat) => `row ${seat.row} number ${seat.number}`).join(', ');
+    logger.warn(`seat already taken in screening ${screeningId}: ${list}`);
     throw new HttpError(409, 'seat already taken', { takenSeats });
   }
 }
@@ -264,6 +267,7 @@ router.post('/', asyncHandler(async (req, res) => {
     [screening.movieId, screening.hall, screening.startsAt, screening.price, screening.seatRows, screening.seatsPerRow],
   );
   const created = toScreening(result.rows[0]);
+  logger.info(`screening ${created.id} created for movie ${created.movieId} in ${created.hall}`);
   res.status(201).location(`/screenings/${created.id}`).json(created);
 }));
 
@@ -291,6 +295,7 @@ router.post('/:id/bookings', asyncHandler(async (req, res) => {
     return seatList;
   });
 
+  logger.info(`${seats.length} seats booked in screening ${id} for reservation ${reservationId}`);
   res.status(201)
     .location(`/screenings/${id}/bookings/${reservationId}`)
     .json({ screeningId: id, reservationId, seats });
@@ -322,6 +327,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (result.rowCount === 0) {
     throw new HttpError(404, 'screening not found'); // deleted in the meantime
   }
+  logger.info(`screening ${id} changed`);
   res.json(toScreening(result.rows[0]));
 }));
 
@@ -351,6 +357,7 @@ router.put('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
     return seatList;
   });
 
+  logger.info(`seats of reservation ${reservationId} in screening ${id} changed, now ${seats.length} seats`);
   res.json({ screeningId: id, reservationId, seats });
 }));
 
@@ -369,10 +376,12 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   );
   if (result.rowCount === 0) {
     if (await screeningExists(id)) {
+      logger.warn(`screening ${id} not deleted, it has bookings`);
       throw new HttpError(409, 'screening has bookings');
     }
     throw new HttpError(404, 'screening not found');
   }
+  logger.info(`screening ${id} deleted`);
   res.status(204).end();
 }));
 
@@ -390,6 +399,7 @@ router.delete('/:id/bookings/:reservationId', asyncHandler(async (req, res) => {
     const message = (await screeningExists(id)) ? 'booking not found' : 'screening not found';
     throw new HttpError(404, message);
   }
+  logger.info(`${result.rowCount} seats of reservation ${reservationId} in screening ${id} freed`);
   res.status(204).end();
 }));
 
