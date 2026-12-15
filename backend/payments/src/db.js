@@ -3,6 +3,7 @@
 // open a new connection to PostgreSQL for each request.
 
 const { Pool } = require('pg');
+const logger = require('./logger');
 
 const pool = new Pool({
   connectionString: process.env.DB_URL,
@@ -14,7 +15,7 @@ const pool = new Pool({
 // An idle connection can break (for example the database restarts).
 // Without this listener the whole service would crash.
 pool.on('error', (error) => {
-  console.error('database connection error:', error.message);
+  logger.error(`database connection error: ${error.message}`);
 });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -25,10 +26,10 @@ async function waitForDatabase() {
   for (let attempt = 1; attempt <= 15; attempt++) {
     try {
       await pool.query('SELECT 1');
-      console.log('database is ready');
+      logger.info('database is ready');
       return;
     } catch (error) {
-      console.log(`database not ready (attempt ${attempt}/15): ${error.message}`);
+      logger.warn(`database not ready (attempt ${attempt}/15): ${error.message}`);
       await sleep(2000);
     }
   }
@@ -61,7 +62,7 @@ async function createTables() {
     CREATE UNIQUE INDEX IF NOT EXISTS payments_one_paid_per_reservation
       ON payments (reservation_id) WHERE status = 'paid';
   `);
-  console.log('tables are ready');
+  logger.info('tables are ready');
 }
 
 module.exports = { pool, waitForDatabase, createTables };
