@@ -7,20 +7,23 @@ try {
 }
 
 const app = require('./app');
+const logger = require('./logger');
 const { pool, waitForDb, initDb } = require('./db');
 
 const port = Number(process.env.PORT) || 8080;
 
 async function main() {
+  logger.start();
   await waitForDb();
+  logger.info('connected to the database');
   await initDb();
-  const server = app.listen(port, () => console.log(`reviews listening on port ${port}`));
+  const server = app.listen(port, () => logger.info(`reviews listening on port ${port}`));
 
   // docker stop sends SIGTERM: finish open requests, close the database connections
-  process.on('SIGTERM', () => server.close(() => pool.end().then(() => process.exit(0))));
+  process.on('SIGTERM', () => server.close(() => pool.end().then(() => logger.stop()).then(() => process.exit(0))));
 }
 
 main().catch((error) => {
-  console.error(error);
-  process.exit(1);
+  logger.error(`could not start: ${error.message}`);
+  logger.stop().finally(() => process.exit(1));
 });

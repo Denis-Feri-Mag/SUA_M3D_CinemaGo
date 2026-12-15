@@ -1,7 +1,7 @@
 # Reviews
 
 Lets users leave and read reviews for movies. Written in JavaScript with Node.js 22, Express and PostgreSQL (`m3d_reviews`).
-Packages: `express`, `pg`, `js-yaml`, `swagger-ui-express`.
+Packages: `express`, `pg`, `js-yaml`, `swagger-ui-express`, `amqplib`.
 
 ## Run with docker
 
@@ -37,6 +37,7 @@ The `.env` file is read by Node itself (`process.loadEnvFile`), no extra package
 - `src/routes/reviews.js` the endpoints and their input checks
 - `src/db.js` the connection pool (max 5), `CREATE TABLE IF NOT EXISTS` and the index
 - `src/clients/movies.js` the call to the movies service
+- `src/logger.js` logging: stdout line, RabbitMQ publisher, correlation id middleware
 - `src/helpers.js` `ApiError`, id and uuid checks, pagination, text and number checks
 - `openapi.yaml` the API description. It is served as JSON on `/openapi.json` and shown in Swagger UI
 - `tests/api-test.js` tests for every endpoint, `tests/mock-services.js` a fake movies service
@@ -48,6 +49,7 @@ The `.env` file is read by Node itself (`process.loadEnvFile`), no extra package
 | PORT        | Port the service listens on (default 8080)                  |
 | DB_URL      | Postgres connection string for m3d_reviews (required)       |
 | MOVIES_URL  | Base URL of the movies service, no trailing slash           |
+| RABBITMQ_URL | RabbitMQ for the logs, like `amqp://cinemago:changeme@localhost:5672`. Empty = logs only go to stdout |
 | TEST_DB_URL | Only for `npm test`, database to test with (default the dev database on localhost:5437) |
 
 ## Table
@@ -91,6 +93,22 @@ Errors are `{ "error": "..." }`: 400 bad input, 403 not your review or not an ad
 
 The call has a 3 second timeout, so a slow movies service cannot make our requests hang.
 Only creating a review needs the movies service. Reading, liking, changing and deleting work without it.
+
+## Logging
+
+Every log line goes to stdout and to RabbitMQ (exchange `cinemago-logs`, routing key `log`). The format is in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md#logging). The code is in `src/logger.js`.
+
+```
+<timestamp> <LEVEL> <url> Correlation: <id> [reviews-service] - <message>
+2026-12-15 10:30:00,123 INFO http://localhost:8080/api/reviews/... Correlation: 4f1c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e [reviews-service] - GET /... 200 in 12 ms
+```
+
+- Levels: 5xx `ERROR`, 4xx `WARN`, the rest `INFO`. `/health` is not logged
+- Logged: every request (method, path, status, ms), every call to the movies service and its answer, rejected requests (validation errors, as `WARN`), unexpected errors (`ERROR`), startup and the database and RabbitMQ connection. Never passwords, tokens or request bodies
+- The same line is sent to RabbitMQ as JSON: `timestamp`, `level`, `url`, `correlationId`, `service`, `message`
+- **Correlation id:** the header `X-Correlation-Id` is read from the request (Traefik adds it on protected routes), or a new UUID is made. It is in every log line of the request, in the response header and in the call to the movies service, so both services log the same id. Search for it with `docker compose logs reviews movies | grep <id>`
+- **If RabbitMQ is down** the service keeps working: lines are printed on stdout and the last 500 are kept in memory. The service connects again every 5 seconds and sends them
+- **See the logs in RabbitMQ:** open http://localhost:15672 (login from `.env`), Queues, `cinemago-logs-queue`, Get messages. The logs service saves them with `POST /api/logs` (admin) and you read them with `GET /api/logs/{dateFrom}/{dateTo}`
 
 ## Tests
 
