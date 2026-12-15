@@ -14,6 +14,8 @@ info:
     hiding a review and deleting all reviews of a movie need an admin. Direct calls without these headers
     are not restricted (dev and tests only), and then `userId` must be in the body when creating a review.
 
+    **Correlation id:** send the optional header `X-Correlation-Id`. Without it the service makes a new id. The id is returned in the response header and is in every log line of the request. It is sent on to the other services that are called. Logs go to stdout and to RabbitMQ (see README).
+
     Through the gateway all GET routes are public. Everything else needs `Authorization: Bearer <token>`.
 servers:
   - url: /api
@@ -24,11 +26,16 @@ tags:
   - name: reviews
 paths:
   /health:
+    parameters:
+      - $ref: '#/components/parameters/XCorrelationId'
     get:
       summary: Health check
       description: Returns 200 while the service runs. Used by the Docker healthcheck.
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The service is running.
           content:
             application/json:
@@ -39,6 +46,8 @@ paths:
                     type: string
                     example: ok
   /reviews:
+    parameters:
+      - $ref: '#/components/parameters/XCorrelationId'
     post:
       tags: [reviews]
       summary: Write a review
@@ -55,6 +64,9 @@ paths:
               $ref: '#/components/schemas/CreateReview'
       responses:
         '201':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: Review created.
           content:
             application/json:
@@ -63,6 +75,9 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The movie does not exist.
           content:
             application/json:
@@ -71,6 +86,9 @@ paths:
               example:
                 error: movie does not exist
         '409':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: This user already reviewed this movie.
           content:
             application/json:
@@ -79,6 +97,9 @@ paths:
               example:
                 error: you already reviewed this movie
         '503':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The movies service is down, too slow (more than 3 seconds) or answered with an error.
           content:
             application/json:
@@ -87,6 +108,8 @@ paths:
               example:
                 error: movies service unavailable
   /reviews/movie/{movieId}:
+    parameters:
+      - $ref: '#/components/parameters/XCorrelationId'
     get:
       tags: [reviews]
       summary: List the reviews of a movie, newest first
@@ -116,6 +139,9 @@ paths:
             default: 20
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: One page of reviews (empty list if the movie has none).
           content:
             application/json:
@@ -147,6 +173,9 @@ paths:
         - $ref: '#/components/parameters/XUserRole'
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: How many reviews were deleted (0 if there were none).
           content:
             application/json:
@@ -161,6 +190,8 @@ paths:
         '403':
           $ref: '#/components/responses/AdminOnly'
   /reviews/movie/{movieId}/summary:
+    parameters:
+      - $ref: '#/components/parameters/XCorrelationId'
     get:
       tags: [reviews]
       summary: Number of reviews and average rating of a movie
@@ -169,6 +200,9 @@ paths:
         - $ref: '#/components/parameters/MovieId'
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The summary. `averageRating` is null when there are no reviews, else rounded to 2 decimals.
           content:
             application/json:
@@ -177,6 +211,8 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
   /reviews/{id}:
+    parameters:
+      - $ref: '#/components/parameters/XCorrelationId'
     get:
       tags: [reviews]
       summary: Get one review
@@ -185,6 +221,9 @@ paths:
         - $ref: '#/components/parameters/Id'
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The review.
           content:
             application/json:
@@ -212,6 +251,9 @@ paths:
               $ref: '#/components/schemas/UpdateReview'
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The changed review.
           content:
             application/json:
@@ -233,6 +275,9 @@ paths:
         - $ref: '#/components/parameters/XUserRole'
       responses:
         '204':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: Deleted, no body.
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -241,6 +286,8 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
   /reviews/{id}/like:
+    parameters:
+      - $ref: '#/components/parameters/XCorrelationId'
     post:
       tags: [reviews]
       summary: Like a review
@@ -249,6 +296,9 @@ paths:
         - $ref: '#/components/parameters/Id'
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The review with the new `likes`.
           content:
             application/json:
@@ -259,6 +309,8 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
   /reviews/{id}/visibility:
+    parameters:
+      - $ref: '#/components/parameters/XCorrelationId'
     put:
       tags: [reviews]
       summary: Hide or show a review
@@ -280,6 +332,9 @@ paths:
                   example: true
       responses:
         '200':
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/XCorrelationId'
           description: The review with the new `isHidden`.
           content:
             application/json:
@@ -292,7 +347,22 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 components:
+  headers:
+    XCorrelationId:
+      description: The correlation id of the request (the one sent by the caller, or a new one). It is in every log line of the request.
+      schema:
+        type: string
+        example: 4f1c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e
   parameters:
+    XCorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Optional id to follow a request through the services. If it is missing the service makes a new one. It is returned in the response header of the same name.
+      schema:
+        type: string
+        maxLength: 100
+        example: 4f1c2b1e-8a4d-4c1b-9d52-7e0a1b2c3d4e
     Id:
       name: id
       in: path
@@ -329,6 +399,9 @@ components:
         enum: [user, admin]
   responses:
     BadRequest:
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/XCorrelationId'
       description: A path value, query value, header or body field is not valid.
       content:
         application/json:
@@ -337,6 +410,9 @@ components:
           example:
             error: rating must be an integer from 1 to 5
     NotFound:
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/XCorrelationId'
       description: No review with this id.
       content:
         application/json:
@@ -345,6 +421,9 @@ components:
           example:
             error: review not found
     NotAuthor:
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/XCorrelationId'
       description: The review belongs to someone else and the caller is not an admin.
       content:
         application/json:
@@ -353,6 +432,9 @@ components:
           example:
             error: you can only change your own review
     AdminOnly:
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/XCorrelationId'
       description: The caller is not an admin.
       content:
         application/json:

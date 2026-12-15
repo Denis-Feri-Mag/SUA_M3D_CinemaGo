@@ -1,5 +1,6 @@
 // Database: the connection pool and the table setup.
 const { Pool } = require('pg');
+const logger = require('./logger');
 
 // One pool for the whole service. It keeps at most 5 open connections and
 // reuses them, so we do not open a new connection for every request.
@@ -15,7 +16,7 @@ async function waitForDb(tries = 30) {
       await pool.query('SELECT 1');
       return;
     } catch (error) {
-      console.log(`waiting for the database (${attempt}/${tries}): ${error.message}`);
+      logger.warn(`waiting for the database (${attempt}/${tries}): ${error.message}`);
       await new Promise((resolve) => setTimeout(resolve, 2000));
     }
   }
