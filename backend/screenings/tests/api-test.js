@@ -8,17 +8,28 @@
 //   set BASE_URL=http://localhost:8083 && node tests/api-test.js
 //   That service must use its own fake movies service (movies 1 to 5 exist, 6 is broken).
 //   The "movies service stopped" test only runs when this script starts the service itself.
+//   Set MOCK_URL to the address of that fake movies service (like http://localhost:8099),
+//   so the logging tests can ask it which X-Correlation-Id it got.
+//
+// Logging (Naloga 4): the tests check the X-Correlation-Id header, that the id reaches movies,
+// and the log line format on stdout (only when this script starts the service).
+// With TEST_RABBITMQ_URL (like amqp://cinemago:changeme@localhost:5672) they also bind a temporary
+// queue to the exchange cinemago-logs (routing key log) and check the logs that arrive there.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { startMock, UNKNOWN_MOVIE, BROKEN_MOVIE } = require('./mock-services');
+const { startMock, calls, UNKNOWN_MOVIE, BROKEN_MOVIE } = require('./mock-services');
+const logs = require('./log-checks');
 
 const MOCK_PORT = Number(process.env.MOCK_PORT) || 9103;
 const SERVICE_PORT = 18083;
 let baseUrl = process.env.BASE_URL;
 let child;
 let mock;
+const RABBITMQ_URL = process.env.TEST_RABBITMQ_URL;
+const serviceLines = []; // stdout lines of the service, only when we start it ourselves
+let logListener; // temporary RabbitMQ queue, only with TEST_RABBITMQ_URL
 
 // Headers of a logged in user, like Traefik sets them after checking the token
 function as(userId, role = 'user') {
@@ -28,8 +39,8 @@ const ADMIN = as(randomUUID(), 'admin');
 const USER = as(randomUUID());
 
 // Calls are made as an admin unless other headers are given ({} = not logged in)
-async function call(method, urlPath, body, headers = ADMIN) {
-  const options = { method, headers: { ...headers } };
+async function call(method, urlPath, body, headers = ADMIN, extraHeaders = {}) {
+  const options = { method, headers: { ...headers, ...extraHeaders } };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = typeof body === 'string' ? body : JSON.stringify(body);
@@ -39,6 +50,13 @@ async function call(method, urlPath, body, headers = ADMIN) {
   let json;
   try { json = JSON.parse(text); } catch { json = undefined; }
   return { status: response.status, body: json, text, headers: response.headers };
+}
+
+// The calls the fake movies service got, with the X-Correlation-Id of each
+async function mockCalls() {
+  if (!process.env.BASE_URL) return calls;
+  if (!process.env.MOCK_URL) return null;
+  return (await fetch(`${process.env.MOCK_URL}/calls`)).json();
 }
 
 function expectStatus(result, status) {
@@ -54,9 +72,17 @@ async function startService() {
   const dbUrl = process.env.TEST_DB_URL || process.env.DB_URL
     || 'postgres://m3d_screenings:changeme@localhost:5434/m3d_screenings';
   child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(SERVICE_PORT), DB_URL: dbUrl, MOVIES_URL: `http://127.0.0.1:${MOCK_PORT}` },
-    stdio: ['ignore', 'inherit', 'inherit'],
+    env: {
+      ...process.env,
+      PORT: String(SERVICE_PORT),
+      DB_URL: dbUrl,
+      MOVIES_URL: `http://127.0.0.1:${MOCK_PORT}`,
+      RABBITMQ_URL: RABBITMQ_URL || '',
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
+  // Show the service logs like before, and keep every line for the format test
+  logs.collectLines(child.stdout, serviceLines);
   baseUrl = `http://127.0.0.1:${SERVICE_PORT}`;
   for (let attempt = 0; attempt < 60; attempt++) {
     try {
@@ -318,6 +344,117 @@ test('unknown paths give 404 json', async () => {
   expectError(await call('GET', '/nothing/here', undefined, {}), 404, 'not found');
 });
 
+// ---------- logging and correlation id (Naloga 4) ----------
+
+const SERVICE = 'screenings-service';
+// A new id for every test run, so old logs in RabbitMQ or in the mock never match
+const runId = `test-${Date.now()}`;
+
+test('a request without X-Correlation-Id gets a new id in the response', async () => {
+  const result = await call('GET', '/screenings?pageSize=1', undefined, {});
+  expectStatus(result, 200);
+  assert.match(result.headers.get('x-correlation-id') || '', logs.UUID, 'a new UUID');
+  const other = await call('GET', '/screenings?pageSize=1', undefined, {});
+  assert.notEqual(other.headers.get('x-correlation-id'), result.headers.get('x-correlation-id'), 'every request its own id');
+});
+
+test('a request with X-Correlation-Id: test-123 gets the same id back', async () => {
+  const result = await call('GET', '/screenings?pageSize=1', undefined, {}, { 'X-Correlation-Id': 'test-123' });
+  expectStatus(result, 200);
+  assert.equal(result.headers.get('x-correlation-id'), 'test-123');
+  // also on errors and unknown paths
+  const missing = await call('GET', '/nothing/here', undefined, {}, { 'X-Correlation-Id': 'test-123' });
+  assert.equal(missing.headers.get('x-correlation-id'), 'test-123');
+  // an id that could break the log line is replaced by a new UUID
+  const bad = await call('GET', '/screenings?pageSize=1', undefined, {}, { 'X-Correlation-Id': 'bad id [x]' });
+  assert.match(bad.headers.get('x-correlation-id'), logs.UUID);
+});
+
+let loggedScreening; // created with the id `${runId}-create`, used by the next tests
+
+test('the same id reaches the movies service', async () => {
+  const id = `${runId}-create`;
+  const result = await call('POST', '/screenings', { ...validScreening, movieId: 4 }, ADMIN, { 'X-Correlation-Id': id });
+  expectStatus(result, 201);
+  assert.equal(result.headers.get('x-correlation-id'), id);
+  loggedScreening = result.body;
+
+  const received = await mockCalls();
+  if (received === null) return console.log('       (skipped the movies check: set MOCK_URL)');
+  const movieCall = received.find((c) => c.correlationId === id);
+  assert.ok(movieCall, `movies got no call with X-Correlation-Id ${id}`);
+  assert.equal(movieCall.method, 'GET');
+  assert.equal(movieCall.path, '/movies/4');
+
+  // A call made without an id still sends one to movies (the new one of this request)
+  const noId = await call('POST', '/screenings', { ...validScreening, movieId: UNKNOWN_MOVIE });
+  expectError(noId, 404, 'movie not found');
+  const newId = noId.headers.get('x-correlation-id');
+  assert.ok((await mockCalls()).some((c) => c.correlationId === newId && c.path === `/movies/${UNKNOWN_MOVIE}`));
+});
+
+// Only when this script started the service: we can read its stdout
+if (!process.env.BASE_URL) {
+  test('log lines on stdout have the format of docs/CONVENTIONS.md', async () => {
+    const id = `${runId}-create`;
+    const lines = await logs.waitFor(() => {
+      const found = serviceLines.filter((line) => line.includes(`Correlation: ${id} `));
+      return found.some((line) => line.includes('POST /screenings 201 in')) && found;
+    }, 'the stdout lines of the create request');
+    const parsed = lines.map((line) => logs.checkLine(line, SERVICE, id));
+    const messages = parsed.map((p) => p.message);
+    assert.ok(messages.includes('POST /screenings called'), 'start of the request');
+    assert.ok(messages.some((m) => /^Calling movies GET http:\/\/\S+\/movies\/4$/.test(m)), 'call to movies');
+    assert.ok(messages.some((m) => /^GET http:\/\/\S+\/movies\/4 answered 200 in \d+ ms$/.test(m)), 'answer of movies');
+    assert.ok(messages.includes(`screening ${loggedScreening.id} created for movie 4 in Hall 1`), 'business event');
+    assert.ok(messages.some((m) => /^POST \/screenings 201 in \d+ ms$/.test(m)), 'end of the request');
+    assert.ok(parsed.every((p) => p.url === `${baseUrl}/screenings`), 'full url of the request');
+
+    // Startup logs are outside of a request: url and id are "-"
+    const startup = serviceLines.find((line) => line.includes('screenings service listening on port'));
+    assert.deepEqual(logs.checkLine(startup, SERVICE, '-').url, '-');
+
+    // /health is not logged
+    assert.ok(!serviceLines.some((line) => line.includes('GET /health')), '/health is not logged');
+  });
+}
+
+if (RABBITMQ_URL) {
+  test('logs arrive in RabbitMQ (exchange cinemago-logs, routing key log) with the right id', async () => {
+    const id = `${runId}-create`;
+    const entries = await logs.waitFor(() => {
+      const found = logListener.entriesFor(id);
+      return found.some((m) => m.entry.message.startsWith('POST /screenings 201 in')) && found;
+    }, `the RabbitMQ logs with id ${id}`);
+    for (const message of entries) logs.checkEntry(message, SERVICE, id);
+    const messages = entries.map((m) => m.entry.message);
+    assert.ok(messages.includes('POST /screenings called'));
+    assert.ok(messages.some((m) => m.startsWith('Calling movies GET ')));
+    assert.ok(messages.includes(`screening ${loggedScreening.id} created for movie 4 in Hall 1`));
+
+    // 4xx is WARN: a seat conflict
+    const conflictId = `${runId}-conflict`;
+    const seat = [{ row: 1, number: 1 }];
+    expectStatus(await call('POST', `/screenings/${loggedScreening.id}/bookings`, { reservationId: resA, seats: seat }, USER), 201);
+    const conflict = await call('POST', `/screenings/${loggedScreening.id}/bookings`, { reservationId: resB, seats: seat }, USER, { 'X-Correlation-Id': conflictId });
+    expectError(conflict, 409, 'seat already taken');
+    const conflictEntries = await logs.waitFor(() => {
+      const found = logListener.entriesFor(conflictId);
+      return found.some((m) => m.entry.message.includes(' 409 in ')) && found;
+    }, 'the logs of the seat conflict');
+    for (const message of conflictEntries) logs.checkEntry(message, SERVICE, conflictId);
+    const warns = conflictEntries.filter((m) => m.entry.level === 'WARN').map((m) => m.entry.message);
+    assert.ok(warns.includes(`seat already taken in screening ${loggedScreening.id}: row 1 number 1`), warns.join(' | '));
+    assert.ok(warns.some((m) => /^POST \/screenings\/\d+\/bookings 409 in \d+ ms$/.test(m)));
+  });
+}
+
+test('clean up the logging test screening', async () => {
+  if (!loggedScreening) return;
+  await call('DELETE', `/screenings/${loggedScreening.id}/bookings/${resA}`);
+  expectStatus(await call('DELETE', `/screenings/${loggedScreening.id}`), 204);
+});
+
 // When we started the service ourselves we can also stop the fake movies service completely
 if (!process.env.BASE_URL) {
   test('movies service stopped: 503', async () => {
@@ -331,6 +468,18 @@ async function main() {
     mock = await startMock(MOCK_PORT);
     await startService();
   }
+  if (RABBITMQ_URL) {
+    logListener = await logs.startLogListener(RABBITMQ_URL);
+    // The service connects to RabbitMQ in the background: wait until its logs arrive
+    await logs.waitFor(async () => {
+      const probe = `probe-${Date.now()}`;
+      await call('GET', '/screenings?pageSize=1', undefined, {}, { 'X-Correlation-Id': probe });
+      await logs.sleep(300);
+      return logListener.entriesFor(probe).length > 0;
+    }, 'the service to send logs to RabbitMQ', 20000);
+  } else {
+    console.log('(TEST_RABBITMQ_URL is not set, the RabbitMQ test is skipped)');
+  }
   let failed = 0;
   for (const { name, fn } of tests) {
     try {
@@ -342,6 +491,7 @@ async function main() {
     }
   }
   console.log(`\n${tests.length - failed} of ${tests.length} tests passed`);
+  if (logListener) await logListener.close();
   if (child) child.kill();
   process.exit(failed ? 1 : 0);
 }
