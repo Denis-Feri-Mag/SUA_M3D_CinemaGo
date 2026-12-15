@@ -66,21 +66,56 @@ Status changes are checked inside the `UPDATE ... WHERE status = ...`, so they a
 
 ## Calls to other services
 
+Before `POST /payments` creates a payment it calls `GET {RESERVATIONS_URL}/reservations/{reservationId}` with the caller's
+X-User-Id and X-User-Role (3 second timeout): 404 there = 400 `reservation not found`, 403 = 403 `not your reservation`,
+no answer or another error = 503 `reservations service unavailable`.
+
 After a successful pay or refund: `POST {NOTIFICATIONS_URL}/notifications` with `{ userId, title, message }`
 and a 3 second timeout. If it fails, the payment still works: a warning is logged and `notificationSent` is false.
 
 After a successful pay it also calls `POST {RESERVATIONS_URL}/reservations/{reservationId}/pay` with the caller's X-User-Id and X-User-Role. If that fails the payment stays paid, a warning is logged and `reservationPaid` is false.
 
+## Logging
+
+Like the "Logging" section in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md). Every log is one line on stdout:
+
+```
+<timestamp> <LEVEL> <url> Correlation: <id> [payments-service] - <message>
+2026-12-15 20:48:30,412 INFO http://localhost:8080/api/payments/7/pay Correlation: test-123 [payments-service] - payment 7 paid with card (card ending in 4242)
+```
+
+- Time in UTC with milliseconds after a comma, level `INFO`, `WARN` or `ERROR`. The url is the full url of the request,
+  with `/api` put back from Traefik's `X-Forwarded-Prefix`. Logs outside of a request (like startup) use `-` for the url and the id.
+- **Correlation id**: read from the `X-Correlation-Id` request header, or a new UUID when it is missing
+  (or not made of letters, digits and `. _ : -`, at most 100 characters). It is sent back in the
+  `X-Correlation-Id` response header, is in every log line of the request and is sent on every call to reservations and notifications.
+- **RabbitMQ**: the same log goes as JSON `{ timestamp, level, url, correlationId, service, message }` to the exchange
+  `cinemago-logs` (direct, durable) with routing key `log`, persistent. On connect the service also asserts the queue
+  `cinemago-logs-queue` and its binding, the logs service reads it (`POST /api/logs`).
+- Every request is logged at the start (`GET /x called`) and at the end (`GET /x 200 in 4 ms`, 4xx `WARN`, 5xx `ERROR`).
+  `/health`, `/docs` and `/openapi.*` are not logged. Every call to another service is logged before and after
+  (`... answered 200 in 3 ms`, `WARN` for 4xx, `ERROR` for 5xx or no answer).
+- Business events: payment created, changed, deleted, paid, declined (`WARN`) and refunded, reservation marked as paid or not, notification sent or not sent (`WARN`), payments refused because of the reservation (`WARN`).
+- Never logged: passwords, tokens, the `Authorization` header, whole request bodies, card numbers (only the last 4 digits).
+  A 500 is logged as `ERROR` with the error message only, the client gets `{ "error": "internal error" }`.
+- If RabbitMQ is down the service still works: logs only go to stdout and it connects again every 5 seconds.
+  On SIGTERM/SIGINT it closes the RabbitMQ channel and connection together with the database pool.
+
+Code: `src/logger.js` (log line + JSON), `src/rabbit.js` (connection, reconnect), `src/correlation.js` (middleware),
+`src/clients/call-service.js` (calls to other services with the id and their logs).
+
 ## Code layout
 
 - `src/server.js` start: wait for the database, create tables, listen, close cleanly on SIGTERM/SIGINT
-- `src/app.js` Express setup, docs, 404 and error handler
+- `src/app.js` Express setup, correlation middleware, docs, 404 and error handler
 - `src/routes/payments.js` all endpoints and input checks (`/reservation/...` routes come before `/:id`)
 - `src/db.js` connection pool (max 5) and table creation
 - `src/clients/notifications.js` call to the notifications service
-- `src/clients/reservations.js` call to the reservations service
+- `src/clients/reservations.js` calls to the reservations service (check a reservation, mark it as paid)
+- `src/logger.js`, `src/rabbit.js`, `src/correlation.js`, `src/clients/call-service.js` logging, see "Logging"
 - `src/helpers.js` error class and id/paging checks
-- `tests/api-test.js` tests for every endpoint, `tests/mock-services.js` a fake notifications service for them
+- `tests/api-test.js` tests for every endpoint, `tests/mock-services.js` a fake notifications and reservations service for them
+  (`GET /calls` shows every call it got with its X-Correlation-Id), `tests/log-checks.js` helpers for the logging tests
 
 ## Env variables
 
@@ -90,6 +125,7 @@ After a successful pay it also calls `POST {RESERVATIONS_URL}/reservations/{rese
 | DB_URL            | Postgres connection string for m3d_payments             |
 | NOTIFICATIONS_URL | Base URL of the notifications service, no trailing slash |
 | RESERVATIONS_URL  | Base URL of the reservations service (default http://reservations:8080) |
+| RABBITMQ_URL      | RabbitMQ for the logs, like `amqp://cinemago:changeme@localhost:5672`. Not set = logs only on stdout |
 
 ## Run
 
@@ -104,8 +140,8 @@ npm install
 npm run dev        # node --env-file=.env src/server.js
 ```
 
-Alone, without the notifications service (a mock from `backend/screenings/tests/mock-services.js`
-saves them, see them on http://localhost:8099/notifications), from the repo root:
+Alone, without the notifications and reservations services (the mock `tests/mock-services.js`
+answers for both, see the notifications on http://localhost:8098/notifications), from the repo root:
 
 ```powershell
 docker compose -f docker-compose.matea-test.yml up --build -d --wait
@@ -115,15 +151,30 @@ docker compose -f docker-compose.matea-test.yml down -v
 
 ## Tests
 
-`npm test` starts a fake notifications service (`tests/mock-services.js`) and the service itself
-on port 18085, then calls every endpoint (200, 201, 204, 400, 402, 404, 409), including a declined card,
-a failing notifications service and a stopped one. It needs a database:
+`npm test` starts a fake notifications and reservations service (`tests/mock-services.js`) and the service itself
+on port 18085, then calls every endpoint (200, 201, 204, 400, 402, 403, 404, 409, 503), including a declined card,
+an unknown reservation, a failing notifications service and stopped ones. It needs a database:
 `TEST_DB_URL` (or `DB_URL`), default is the dev database on `localhost:5436` (dev menu, option `2`).
 
 ```powershell
 cd backend/payments
 npm test
 ```
+
+The logging tests check that a request without `X-Correlation-Id` gets a new id back, that `test-123` comes back
+the same, that the id reaches the (fake) reservations and notifications services, the log line format on stdout
+and that no full card number is ever logged. With `TEST_RABBITMQ_URL` they also bind a temporary queue to
+`cinemago-logs` (routing key `log`) and check the JSON logs that arrive. Without it (like in CI) that test is skipped.
+
+```powershell
+docker compose -f docker-compose.matea-test.yml up -d --wait rabbitmq payments-db   # from the repo root
+$env:TEST_DB_URL="postgres://m3d_payments:testpassword@localhost:5436/m3d_payments"
+$env:TEST_RABBITMQ_URL="amqp://cinemago:testpassword@localhost:5672"
+npm test
+```
+
+Against the running container only the logging tests run:
+`$env:BASE_URL="http://localhost:8085"; $env:MOCK_URL="http://localhost:8098"; npm test`
 
 ## CI
 

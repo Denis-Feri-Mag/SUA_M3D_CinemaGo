@@ -77,16 +77,48 @@ with a 3 second timeout: 200 = ok, 404 = 404 `movie not found`, no answer = 503 
 
 The reservations service calls `GET /screenings/{id}` to check that a screening exists.
 
+## Logging
+
+Like the "Logging" section in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md). Every log is one line on stdout:
+
+```
+<timestamp> <LEVEL> <url> Correlation: <id> [screenings-service] - <message>
+2026-12-15 20:47:24,671 INFO http://localhost:8080/api/screenings Correlation: test-123 [screenings-service] - GET http://movies:8080/movies/4 answered 200 in 2 ms
+```
+
+- Time in UTC with milliseconds after a comma, level `INFO`, `WARN` or `ERROR`. The url is the full url of the request,
+  with `/api` put back from Traefik's `X-Forwarded-Prefix`. Logs outside of a request (like startup) use `-` for the url and the id.
+- **Correlation id**: read from the `X-Correlation-Id` request header, or a new UUID when it is missing
+  (or not made of letters, digits and `. _ : -`, at most 100 characters). It is sent back in the
+  `X-Correlation-Id` response header, is in every log line of the request and is sent on every call to movies.
+- **RabbitMQ**: the same log goes as JSON `{ timestamp, level, url, correlationId, service, message }` to the exchange
+  `cinemago-logs` (direct, durable) with routing key `log`, persistent. On connect the service also asserts the queue
+  `cinemago-logs-queue` and its binding, the logs service reads it (`POST /api/logs`).
+- Every request is logged at the start (`GET /x called`) and at the end (`GET /x 200 in 4 ms`, 4xx `WARN`, 5xx `ERROR`).
+  `/health`, `/docs` and `/openapi.*` are not logged. Every call to another service is logged before and after
+  (`... answered 200 in 3 ms`, `WARN` for 4xx, `ERROR` for 5xx or no answer).
+- Business events: screening created, changed and deleted (or not deleted because it has bookings), seats booked, changed and freed, `seat already taken` conflicts (`WARN`) and `movie N not found` (`WARN`).
+- Never logged: passwords, tokens, the `Authorization` header, whole request bodies.
+  A 500 is logged as `ERROR` with the error message only, the client gets `{ "error": "internal error" }`.
+- If RabbitMQ is down the service still works: logs only go to stdout and it connects again every 5 seconds.
+  On SIGTERM/SIGINT it closes the RabbitMQ channel and connection together with the database pool.
+
+Code: `src/logger.js` (log line + JSON), `src/rabbit.js` (connection, reconnect), `src/correlation.js` (middleware),
+`src/clients/call-service.js` (calls to other services with the id and their logs).
+
 ## Code layout
 
 - `src/server.js` start: wait for the database, create tables, listen, close cleanly on SIGTERM/SIGINT
-- `src/app.js` Express setup, docs, 404 and error handler
+- `src/app.js` Express setup, correlation middleware, docs, 404 and error handler
 - `src/routes/screenings.js` all endpoints and input checks
 - `src/db.js` connection pool (max 5), table creation, transaction helper
 - `src/clients/movies.js` call to the movies service
+- `src/logger.js`, `src/rabbit.js`, `src/correlation.js`, `src/clients/call-service.js` logging, see "Logging"
 - `src/helpers.js` error class and id/paging checks
 - `tests/api-test.js` tests for every endpoint, plain Node without a test framework
-- `tests/mock-services.js` fake movies + notifications service, used by the tests and `docker-compose.matea-test.yml`
+- `tests/mock-services.js` fake movies + notifications service, used by the tests and `docker-compose.matea-test.yml`.
+  `GET /calls` shows every call it got with its X-Correlation-Id
+- `tests/log-checks.js` helpers for the logging tests (log line format, temporary RabbitMQ queue)
 
 ## Env variables
 
@@ -95,6 +127,7 @@ The reservations service calls `GET /screenings/{id}` to check that a screening 
 | PORT       | Port to listen on (default 8080, local dev 8083)   |
 | DB_URL     | Postgres connection string for m3d_screenings      |
 | MOVIES_URL | Base URL of the movies service, no trailing slash  |
+| RABBITMQ_URL | RabbitMQ for the logs, like `amqp://cinemago:changeme@localhost:5672`. Not set = logs only on stdout |
 
 ## Run
 
@@ -129,7 +162,19 @@ cd backend/screenings
 npm test
 ```
 
-Against a running service (like `docker-compose.matea-test.yml`): `$env:BASE_URL="http://localhost:8083"; npm test`
+Against a running service (like `docker-compose.matea-test.yml`): `$env:BASE_URL="http://localhost:8083"; $env:MOCK_URL="http://localhost:8099"; npm test`
+
+The logging tests check that a request without `X-Correlation-Id` gets a new id back, that `test-123` comes back
+the same, that the id reaches the (fake) movies service and the log line format on stdout. With
+`TEST_RABBITMQ_URL` they also bind a temporary queue to `cinemago-logs` (routing key `log`) and check the
+JSON logs that arrive, with the right correlation id. Without it (like in CI) that test is skipped.
+
+```powershell
+docker compose -f docker-compose.matea-test.yml up -d --wait rabbitmq screenings-db   # from the repo root
+$env:TEST_DB_URL="postgres://m3d_screenings:testpassword@localhost:5434/m3d_screenings"
+$env:TEST_RABBITMQ_URL="amqp://cinemago:testpassword@localhost:5672"
+npm test
+```
 
 ## CI
 
