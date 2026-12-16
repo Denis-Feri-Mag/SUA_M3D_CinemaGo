@@ -51,6 +51,11 @@ services:
       RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-10}
       RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Heartbeat services in the cloud (Naloga 5), empty = no heartbeats to that one
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
     # Traefik only sends requests to users when this passes
     # wget is part of alpine, 127.0.0.1 because localhost can be IPv6
     healthcheck:
@@ -264,6 +269,11 @@ services:
       SCREENINGS_URL: ${SCREENINGS_URL:-http://screenings:8080}
       NOTIFICATIONS_URL: ${NOTIFICATIONS_URL:-http://notifications:8080}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Heartbeat services in the cloud (Naloga 5), empty = no heartbeats to that one
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
       interval: 10s
@@ -494,6 +504,11 @@ services:
       PORT: 8080
       DB_URL: postgres://m3d_logs:${LOGS_DB_PASSWORD}@logs-db:5432/m3d_logs
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Heartbeat services in the cloud (Naloga 5), empty = no heartbeats to that one
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
       # Read-only database user for Grafana, created by the logs service on start
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
     healthcheck:
