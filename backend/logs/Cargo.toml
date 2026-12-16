@@ -14,6 +14,8 @@ uuid = { version = "1", features = ["serde", "v4"] }
 utoipa = { version = "5", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "9", features = ["axum", "vendored"] }
 dotenvy = "0.15"
+# For sending heartbeats to the heartbeat services (https)
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # RabbitMQ client, without TLS

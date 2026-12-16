@@ -6,6 +6,7 @@ mod controllers;
 mod db;
 mod errors;
 mod extractors;
+mod heartbeat;
 mod logging;
 mod models;
 mod openapi;
@@ -42,6 +43,7 @@ async fn main() {
 
     let pool = db::connect(&config.database_url).await;
     db::create_tables(&pool).await;
+    heartbeat::start("users-service", pool.clone());
     if let (Some(admin_email), Some(admin_password)) = (&config.admin_email, &config.admin_password)
     {
         services::user_service::seed_admin(&pool, admin_email, admin_password).await;

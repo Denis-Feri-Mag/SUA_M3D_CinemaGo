@@ -4,7 +4,9 @@ mod config;
 mod controllers;
 mod db;
 mod errors;
+
 mod extractors;
+mod heartbeat;
 mod logging;
 mod models;
 mod openapi;
@@ -37,6 +39,7 @@ async fn main() {
 
     let pool = db::connect(&config.database_url).await;
     db::create_tables(&pool).await;
+    heartbeat::start("reservations-service", pool.clone());
 
     let http_client = reqwest::Client::builder()
         .timeout(Duration::from_secs(2))
