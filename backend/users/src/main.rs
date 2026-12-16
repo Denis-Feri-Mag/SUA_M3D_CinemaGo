@@ -14,16 +14,20 @@ mod rate_limit;
 mod routes;
 mod services;
 mod state;
+
 #[cfg(test)]
 mod endpoint_tests;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
+
 use config::Config;
 use logging::logger;
 use rate_limit::RateLimiter;
 use state::AppState;
 use tracing_subscriber::EnvFilter;
+
 #[tokio::main]
 async fn main() {
     // Only for messages from libraries like sqlx, our own logs use logging::logger
@@ -33,8 +37,10 @@ async fn main() {
                 .unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,lapin=off")),
         )
         .init();
+
     let config = Config::from_env();
     logger::init("users-service", config.rabbitmq_url.clone());
+
     let pool = db::connect(&config.database_url).await;
     db::create_tables(&pool).await;
     heartbeat::start("users-service", pool.clone());
@@ -42,11 +48,14 @@ async fn main() {
     {
         services::user_service::seed_admin(&pool, admin_email, admin_password).await;
     }
+
     let http_client = reqwest::Client::builder()
         .timeout(Duration::from_secs(2))
         .build()
         .expect("could not create http client");
+
     let cache = cache::connect(&config.cache_url).await;
+
     let state = AppState {
         pool,
         jwt_secret: config.jwt_secret,
@@ -61,7 +70,9 @@ async fn main() {
             config.rate_limit_window_seconds,
         )),
     };
+
     let app = routes::create_router(state);
+
     let address = format!("0.0.0.0:{}", config.port);
     let listener = tokio::net::TcpListener::bind(&address).await.unwrap();
     logger::info(&format!("users service running on {address}"));
