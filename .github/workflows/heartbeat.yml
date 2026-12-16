@@ -1,0 +1,32 @@
+name: heartbeat service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "remote-heartbeat/denis/**"
+      - ".github/workflows/heartbeat.yml"
+  push:
+    branches: [main]
+    paths:
+      - "remote-heartbeat/denis/**"
+      - ".github/workflows/heartbeat.yml"
+
+defaults:
+  run:
+    working-directory: remote-heartbeat/denis
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: remote-heartbeat/denis
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
