@@ -3,6 +3,8 @@ mod config;
 mod controllers;
 mod db;
 mod errors;
+mod heartbeat;
+
 mod logging;
 mod models;
 mod openapi;
@@ -34,6 +36,7 @@ async fn main() {
 
     let pool = db::connect(&config.database_url).await;
     db::create_tables(&pool).await;
+    heartbeat::start("logs-service", pool.clone());
     if let Some(grafana_db_password) = &config.grafana_db_password {
         db::create_grafana_reader(&pool, grafana_db_password).await;
     }
