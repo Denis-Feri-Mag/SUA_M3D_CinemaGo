@@ -10,6 +10,7 @@
 //   GET    /health          { status: "ok" }
 //   GET    /calls           every call the mock got with its X-Correlation-Id header (newest last),
 //                           so the tests can check that screenings passes the id on
+//   POST   /heartbeat       fake heartbeat service (Naloga 5), saves the body, answers 201
 //
 // Run it alone (for Docker):  node tests/mock-services.js   (port PORT, default 8080)
 // api-test.js starts it by itself.
@@ -21,10 +22,25 @@ const BROKEN_MOVIE = 6;
 const FAILING_USER = '00000000-0000-0000-0000-000000000000';
 const notifications = [];
 const calls = []; // { method, path, correlationId }
+const heartbeats = []; // bodies of POST /heartbeat { imeStoritve, status, odzivniCasMs }
 
 function sendJson(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
+}
+
+// POST /heartbeat like a heartbeat service: saves the body, answers 201
+function saveHeartbeat(req, res) {
+  let text = '';
+  req.on('data', (chunk) => { text += chunk; });
+  req.on('end', () => {
+    try {
+      heartbeats.push(JSON.parse(text));
+    } catch {
+      return sendJson(res, 400, { error: 'invalid request body' });
+    }
+    return sendJson(res, 201, { id: heartbeats.length });
+  });
 }
 
 function handler(req, res) {
@@ -33,6 +49,10 @@ function handler(req, res) {
 
   if (req.method === 'GET' && url.pathname === '/calls') {
     return sendJson(res, 200, calls);
+  }
+  // Fake heartbeat service (Naloga 5), kept apart from "calls"
+  if (req.method === 'POST' && url.pathname === '/heartbeat') {
+    return saveHeartbeat(req, res);
   }
   if (url.pathname !== '/health') {
     calls.push({ method: req.method, path: url.pathname, correlationId: req.headers['x-correlation-id'] || null });
@@ -89,7 +109,7 @@ function startMock(port) {
   });
 }
 
-module.exports = { startMock, notifications, calls, UNKNOWN_MOVIE, BROKEN_MOVIE, FAILING_USER };
+module.exports = { startMock, notifications, calls, heartbeats, UNKNOWN_MOVIE, BROKEN_MOVIE, FAILING_USER };
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 8080;
