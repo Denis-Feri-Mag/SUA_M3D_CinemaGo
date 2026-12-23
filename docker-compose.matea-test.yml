@@ -68,6 +68,14 @@ services:
       DB_URL: postgres://m3d_screenings:testpassword@screenings-db:5432/m3d_screenings
       MOVIES_URL: http://mock:8080
       RABBITMQ_URL: amqp://cinemago:testpassword@rabbitmq:5672
+      # Heartbeats (Naloga 5), like in docker-compose.yml. For the local monitor in remote-heartbeat/matea
+      # set HEARTBEAT_URL_MATEA=http://host.docker.internal:8091 before "up"
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       screenings-db:
         condition: service_healthy
@@ -100,6 +108,12 @@ services:
       NOTIFICATIONS_URL: http://payments-mock:8080
       RESERVATIONS_URL: http://payments-mock:8080
       RABBITMQ_URL: amqp://cinemago:testpassword@rabbitmq:5672
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       payments-db:
         condition: service_healthy
