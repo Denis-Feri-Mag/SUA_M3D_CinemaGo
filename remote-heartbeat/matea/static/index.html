@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CinemaGo Status</title>
+  <style>
+    :root {
+      --background: #090e1a;
+      --surface: #111827;
+      --surface-elevated: #151f32;
+      --surface-hover: #19243a;
+      --border: #1e293b;
+      --border-hover: #334155;
+      --border-active: #38bdf8;
+      --text: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --up: #22c55e;
+      --up-bg: rgba(34, 197, 94, 0.12);
+      --up-border: rgba(34, 197, 94, 0.35);
+      --up-glow: rgba(34, 197, 94, 0.55);
+      --down: #ef4444;
+      --down-bg: rgba(239, 68, 68, 0.12);
+      --down-border: rgba(239, 68, 68, 0.35);
+      --down-glow: rgba(239, 68, 68, 0.55);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.35);
+      --accent: #38bdf8;
+      --accent-bg: rgba(56, 189, 248, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: var(--background);
+      background-image: radial-gradient(ellipse 80% 45% at 50% -10%, rgba(56, 189, 248, 0.10), transparent 70%);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 36px 24px 64px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+
+    .brand-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--accent-bg);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    h1 {
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .summary-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+    }
+
+    .summary-pill.all-up {
+      color: var(--up);
+      background: var(--up-bg);
+      border-color: var(--up-border);
+    }
+
+    .summary-pill.partial {
+      color: var(--warn);
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+    }
+
+    .summary-pill.all-down {
+      color: var(--down);
+      background: var(--down-bg);
+      border-color: var(--down-border);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .status-dot.glow-up {
+      box-shadow: 0 0 8px var(--up-glow);
+    }
+
+    .status-dot.glow-down {
+      box-shadow: 0 0 8px var(--down-glow);
+    }
+
+    .meta-text {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .button,
+    .link-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: 9px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .button:hover,
+    .link-button:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-hover);
+    }
+
+    .button:active,
+    .link-button:active {
+      transform: translateY(1px);
+    }
+
+    .button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .link-button {
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.25);
+    }
+
+    .link-button:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .error-banner {
+      display: none;
+      padding: 13px 16px;
+      margin-bottom: 22px;
+      border-radius: 10px;
+      background: var(--down-bg);
+      border: 1px solid var(--down-border);
+      color: #fca5a5;
+      font-size: 0.9rem;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    .summary-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .summary-card-label {
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .summary-card-value {
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .summary-card-value.up {
+      color: var(--up);
+    }
+
+    .summary-card-value.down {
+      color: var(--down);
+    }
+
+    .summary-card-value.accent {
+      color: var(--accent);
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .section-heading h2 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .section-hint {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .loading-state,
+    .empty-state {
+      display: none;
+      text-align: center;
+      padding: 56px 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      color: var(--text-muted);
+    }
+
+    .loading-state.visible,
+    .empty-state.visible {
+      display: block;
+    }
+
+    .empty-state h3,
+    .loading-state h3 {
+      color: var(--text);
+      font-size: 1.05rem;
+      margin-bottom: 8px;
+    }
+
+    .empty-state code {
+      background: #1e293b;
+      padding: 2px 7px;
+      border-radius: 5px;
+      color: var(--accent);
+      font-size: 0.84rem;
+    }
+
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .service-card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .service-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--up);
+      opacity: 0.75;
+    }
+
+    .service-card.is-down::before {
+      background: var(--down);
+    }
+
+    .service-card:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .service-card.selected {
+      background: var(--surface-elevated);
+      border-color: var(--border-active);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3), 0 10px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .service-name {
+      font-size: 1.02rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      word-break: break-word;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      flex-shrink: 0;
+    }
+
+    .badge.up {
+      color: var(--up);
+      background: var(--up-bg);
+      border: 1px solid var(--up-border);
+    }
+
+    .badge.down {
+      color: var(--down);
+      background: var(--down-bg);
+      border: 1px solid var(--down-border);
+    }
+
+    .card-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-label {
+      display: block;
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .stat-value {
+      font-size: 0.98rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .history-panel {
+      display: none;
+      margin-top: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+    }
+
+    .history-panel.visible {
+      display: block;
+    }
+
+    .history-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .history-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .history-title {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .history-subtitle {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .chart-box {
+      background: #0c1322;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .chart-label {
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .chart-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chart-chip {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 9px;
+    }
+
+    .chart-chip strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 195px;
+      display: block;
+    }
+
+    .chart-empty {
+      text-align: center;
+      padding: 40px 12px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.87rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: #0d1424;
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    @media (max-width: 820px) {
+      .summary-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .page {
+        padding: 20px 14px 48px;
+      }
+
+      h1 {
+        font-size: 1.35rem;
+      }
+
+      .summary-stats {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="header">
+      <div class="brand-block">
+        <div class="title-row">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+          </span>
+          <h1>CinemaGo Status</h1>
+          <span id="summaryPill" class="summary-pill">
+            <span id="summaryDot" class="status-dot"></span>
+            <span id="summaryText">Loading...</span>
+          </span>
+        </div>
+        <div id="lastUpdatedText" class="meta-text">Checking services... | Auto-refresh every 10s</div>
+      </div>
+
+      <div class="header-actions">
+        <button id="refreshButton" class="button" type="button">Refresh</button>
+        <a class="link-button" href="/docs">Swagger Docs</a>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner" role="alert"></div>
+
+    <section class="summary-stats" aria-label="Status overview">
+      <div class="summary-card">
+        <span class="summary-card-label">Total Services</span>
+        <span id="statTotal" class="summary-card-value">0</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-card-label">Services UP</span>
+        <span id="statUp" class="summary-card-value up">0</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-card-label">Services DOWN</span>
+        <span id="statDown" class="summary-card-value">0</span>
+      </div>
+      <div class="summary-card">
+        <span class="summary-card-label">Avg Response</span>
+        <span id="statAvgResponse" class="summary-card-value accent">n/a</span>
+      </div>
+    </section>
+
+    <div class="section-heading">
+      <h2>Services</h2>
+      <span class="section-hint">Click a service to inspect heartbeat history</span>
+    </div>
+
+    <section id="loadingState" class="loading-state visible">
+      <h3>Loading service statuses...</h3>
+      <p>Fetching latest heartbeats from the monitor.</p>
+    </section>
+
+    <section id="emptyState" class="empty-state">
+      <h3>Waiting for heartbeats</h3>
+      <p>No services have reported yet. Once a service sends a request to <code>POST /heartbeat</code>, it will appear here.</p>
+    </section>
+
+    <section id="servicesGrid" class="services-grid" aria-label="Services status"></section>
+
+    <section id="historyPanel" class="history-panel" aria-label="Service heartbeat history">
+      <div class="history-header">
+        <div>
+          <div class="history-title-row">
+            <h2 id="historyTitle" class="history-title">History</h2>
+            <span id="historyStatusBadge"></span>
+          </div>
+          <div id="historySubtitle" class="history-subtitle"></div>
+        </div>
+        <button id="closeHistoryButton" class="button" type="button">Close</button>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-header">
+          <span class="chart-label">Response time (ms), oldest to newest</span>
+          <div id="chartChips" class="chart-chips"></div>
+        </div>
+        <div id="chartContainer"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Status</th>
+              <th>Response time</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const AUTO_REFRESH_INTERVAL_MS = 10000;
+    const HISTORY_LIMIT = 50;
+
+    const summaryPillElement = document.getElementById("summaryPill");
+    const summaryDotElement = document.getElementById("summaryDot");
+    const summaryTextElement = document.getElementById("summaryText");
+    const lastUpdatedElement = document.getElementById("lastUpdatedText");
+    const refreshButtonElement = document.getElementById("refreshButton");
+    const errorBannerElement = document.getElementById("errorBanner");
+    const statTotalElement = document.getElementById("statTotal");
+    const statUpElement = document.getElementById("statUp");
+    const statDownElement = document.getElementById("statDown");
+    const statAvgResponseElement = document.getElementById("statAvgResponse");
+    const loadingStateElement = document.getElementById("loadingState");
+    const emptyStateElement = document.getElementById("emptyState");
+    const servicesGridElement = document.getElementById("servicesGrid");
+    const historyPanelElement = document.getElementById("historyPanel");
+    const historyTitleElement = document.getElementById("historyTitle");
+    const historyStatusBadgeElement = document.getElementById("historyStatusBadge");
+    const historySubtitleElement = document.getElementById("historySubtitle");
+    const closeHistoryButtonElement = document.getElementById("closeHistoryButton");
+    const chartChipsElement = document.getElementById("chartChips");
+    const chartContainerElement = document.getElementById("chartContainer");
+    const historyTableBodyElement = document.getElementById("historyTableBody");
+
+    let selectedServiceName = null;
+    let currentServices = [];
+
+    function showError(message) {
+      errorBannerElement.textContent = message;
+      errorBannerElement.classList.add("visible");
+    }
+
+    function clearError() {
+      errorBannerElement.textContent = "";
+      errorBannerElement.classList.remove("visible");
+    }
+
+    function formatRelativeSeconds(totalSeconds) {
+      const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+      if (safeSeconds < 60) {
+        return safeSeconds + "s ago";
+      }
+      const minutes = Math.floor(safeSeconds / 60);
+      if (minutes < 60) {
+        return minutes + "m ago";
+      }
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) {
+        return hours + "h ago";
+      }
+      const days = Math.floor(hours / 24);
+      return days + "d ago";
+    }
+
+    function formatTimestamp(isoString) {
+      const parsedDate = new Date(isoString);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return isoString;
+      }
+      return parsedDate.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function formatShortTime(isoString) {
+      const parsedDate = new Date(isoString);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return "";
+      }
+      return parsedDate.toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function formatResponseTime(responseTimeMs) {
+      if (responseTimeMs === null || responseTimeMs === undefined) {
+        return "n/a";
+      }
+      return responseTimeMs + " ms";
+    }
+
+    function createStatusBadge(statusText) {
+      const isUp = statusText === "UP";
+      const badge = document.createElement("span");
+      badge.className = "badge " + (isUp ? "up" : "down");
+
+      const dot = document.createElement("span");
+      dot.className = "status-dot " + (isUp ? "glow-up" : "glow-down");
+      badge.appendChild(dot);
+      badge.appendChild(document.createTextNode(isUp ? "UP" : "DOWN"));
+      return badge;
+    }
+
+    function renderSummary(services) {
+      summaryPillElement.className = "summary-pill";
+      summaryDotElement.className = "status-dot";
+
+      const totalCount = services.length;
+      const upCount = services.filter((service) => service.status === "UP").length;
+      const downCount = totalCount - upCount;
+
+      statTotalElement.textContent = String(totalCount);
+      statUpElement.textContent = String(upCount);
+      statDownElement.textContent = String(downCount);
+      statDownElement.className = "summary-card-value" + (downCount > 0 ? " down" : "");
+
+      const responseTimes = services
+        .map((service) => service.responseTimeMs)
+        .filter((value) => value !== null && value !== undefined);
+
+      if (responseTimes.length > 0) {
+        const averageMs = Math.round(
+          responseTimes.reduce((sum, value) => sum + value, 0) / responseTimes.length
+        );
+        statAvgResponseElement.textContent = averageMs + " ms";
+      } else {
+        statAvgResponseElement.textContent = "n/a";
+      }
+
+      if (totalCount === 0) {
+        summaryTextElement.textContent = "Waiting for heartbeats";
+        return;
+      }
+
+      summaryTextElement.textContent = upCount + " of " + totalCount + " services UP";
+
+      if (upCount === totalCount) {
+        summaryPillElement.classList.add("all-up");
+        summaryDotElement.classList.add("glow-up");
+      } else if (upCount === 0) {
+        summaryPillElement.classList.add("all-down");
+        summaryDotElement.classList.add("glow-down");
+      } else {
+        summaryPillElement.classList.add("partial");
+      }
+    }
+
+    function renderServices(services) {
+      loadingStateElement.classList.remove("visible");
+      servicesGridElement.innerHTML = "";
+      renderSummary(services);
+
+      if (services.length === 0) {
+        emptyStateElement.classList.add("visible");
+        return;
+      }
+
+      emptyStateElement.classList.remove("visible");
+
+      for (const service of services) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "service-card";
+        if (service.status !== "UP") {
+          card.classList.add("is-down");
+        }
+        if (service.serviceName === selectedServiceName) {
+          card.classList.add("selected");
+        }
+
+        const cardTop = document.createElement("div");
+        cardTop.className = "card-top";
+
+        const nameElement = document.createElement("span");
+        nameElement.className = "service-name";
+        nameElement.textContent = service.serviceName;
+
+        cardTop.appendChild(nameElement);
+        cardTop.appendChild(createStatusBadge(service.status));
+
+        const cardStats = document.createElement("div");
+        cardStats.className = "card-stats";
+
+        const responseStat = document.createElement("div");
+        const responseLabel = document.createElement("span");
+        responseLabel.className = "stat-label";
+        responseLabel.textContent = "Response time";
+        const responseValue = document.createElement("span");
+        responseValue.className = "stat-value";
+        responseValue.textContent = formatResponseTime(service.responseTimeMs);
+        responseStat.appendChild(responseLabel);
+        responseStat.appendChild(responseValue);
+
+        const countStat = document.createElement("div");
+        const countLabel = document.createElement("span");
+        countLabel.className = "stat-label";
+        countLabel.textContent = "Heartbeats";
+        const countValue = document.createElement("span");
+        countValue.className = "stat-value";
+        countValue.textContent = String(service.heartbeatCount);
+        countStat.appendChild(countLabel);
+        countStat.appendChild(countValue);
+
+        cardStats.appendChild(responseStat);
+        cardStats.appendChild(countStat);
+
+        const cardFooter = document.createElement("div");
+        cardFooter.className = "card-footer";
+
+        const relativeTimeElement = document.createElement("span");
+        relativeTimeElement.textContent = "Last: " + formatRelativeSeconds(service.secondsSinceLastHeartbeat);
+
+        const exactTimeElement = document.createElement("span");
+        exactTimeElement.textContent = formatTimestamp(service.lastHeartbeat);
+
+        cardFooter.appendChild(relativeTimeElement);
+        cardFooter.appendChild(exactTimeElement);
+
+        card.appendChild(cardTop);
+        card.appendChild(cardStats);
+        card.appendChild(cardFooter);
+
+        card.addEventListener("click", () => {
+          selectService(service.serviceName);
+        });
+
+        servicesGridElement.appendChild(card);
+      }
+    }
+
+    function createChartChip(labelText, valueText) {
+      const chip = document.createElement("span");
+      chip.className = "chart-chip";
+      chip.appendChild(document.createTextNode(labelText + " "));
+      const strong = document.createElement("strong");
+      strong.textContent = valueText;
+      chip.appendChild(strong);
+      return chip;
+    }
+
+    function renderResponseChart(historyItems) {
+      chartContainerElement.innerHTML = "";
+      chartChipsElement.innerHTML = "";
+
+      // API returns newest first, reverse for left-to-right timeline
+      const chronologicalItems = historyItems.slice().reverse();
+      const timedItems = chronologicalItems.filter(
+        (item) => item.responseTimeMs !== null && item.responseTimeMs !== undefined
+      );
+
+      if (timedItems.length === 0) {
+        const emptyChart = document.createElement("div");
+        emptyChart.className = "chart-empty";
+        emptyChart.textContent = "No response time measurements recorded yet.";
+        chartContainerElement.appendChild(emptyChart);
+        return;
+      }
+
+      const values = timedItems.map((item) => item.responseTimeMs);
+      const minValue = Math.min(...values);
+      const maxValue = Math.max(...values);
+      const averageValue = Math.round(
+        values.reduce((sum, value) => sum + value, 0) / values.length
+      );
+
+      chartChipsElement.appendChild(createChartChip("Min", minValue + " ms"));
+      chartChipsElement.appendChild(createChartChip("Avg", averageValue + " ms"));
+      chartChipsElement.appendChild(createChartChip("Max", maxValue + " ms"));
+
+      const svgWidth = 860;
+      const svgHeight = 195;
+      const padLeft = 52;
+      const padRight = 20;
+      const padTop = 16;
+      const padBottom = 30;
+      const plotWidth = svgWidth - padLeft - padRight;
+      const plotHeight = svgHeight - padTop - padBottom;
+      const ceiling = Math.max(Math.ceil(maxValue / 10) * 10, 10);
+
+      const svgNamespace = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNamespace, "svg");
+      svg.setAttribute("viewBox", "0 0 " + svgWidth + " " + svgHeight);
+      svg.setAttribute("class", "chart-svg");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "Response time history chart");
+
+      // Area fill gradient
+      const defs = document.createElementNS(svgNamespace, "defs");
+      const gradient = document.createElementNS(svgNamespace, "linearGradient");
+      gradient.setAttribute("id", "responseAreaGradient");
+      gradient.setAttribute("x1", "0");
+      gradient.setAttribute("y1", "0");
+      gradient.setAttribute("x2", "0");
+      gradient.setAttribute("y2", "1");
+
+      const topStop = document.createElementNS(svgNamespace, "stop");
+      topStop.setAttribute("offset", "0%");
+      topStop.setAttribute("stop-color", "#38bdf8");
+      topStop.setAttribute("stop-opacity", "0.28");
+
+      const bottomStop = document.createElementNS(svgNamespace, "stop");
+      bottomStop.setAttribute("offset", "100%");
+      bottomStop.setAttribute("stop-color", "#38bdf8");
+      bottomStop.setAttribute("stop-opacity", "0.0");
+
+      gradient.appendChild(topStop);
+      gradient.appendChild(bottomStop);
+      defs.appendChild(gradient);
+      svg.appendChild(defs);
+
+      // Horizontal gridlines and Y-axis ms labels
+      const guideFractions = [0, 0.5, 1];
+      for (const fraction of guideFractions) {
+        const yPosition = padTop + plotHeight * (1 - fraction);
+        const guideLine = document.createElementNS(svgNamespace, "line");
+        guideLine.setAttribute("x1", String(padLeft));
+        guideLine.setAttribute("x2", String(svgWidth - padRight));
+        guideLine.setAttribute("y1", yPosition.toFixed(1));
+        guideLine.setAttribute("y2", yPosition.toFixed(1));
+        guideLine.setAttribute("stroke", "#1e293b");
+        guideLine.setAttribute("stroke-width", "1");
+        if (fraction > 0) {
+          guideLine.setAttribute("stroke-dasharray", "4 4");
+        }
+        svg.appendChild(guideLine);
+
+        const yLabel = document.createElementNS(svgNamespace, "text");
+        yLabel.setAttribute("x", String(padLeft - 10));
+        yLabel.setAttribute("y", (yPosition + 4).toFixed(1));
+        yLabel.setAttribute("text-anchor", "end");
+        yLabel.setAttribute("fill", "#94a3b8");
+        yLabel.setAttribute("font-size", "11");
+        yLabel.textContent = Math.round(ceiling * fraction) + " ms";
+        svg.appendChild(yLabel);
+      }
+
+      const coordinates = timedItems.map((item, index) => {
+        const xRatio = timedItems.length === 1 ? 0.5 : index / (timedItems.length - 1);
+        const xPosition = padLeft + plotWidth * xRatio;
+        const yPosition = padTop + plotHeight * (1 - item.responseTimeMs / ceiling);
+        return { xPosition, yPosition, item };
+      });
+
+      // X-axis time labels (first, middle, latest)
+      const xLabelIndices = timedItems.length === 1
+        ? [0]
+        : timedItems.length === 2
+          ? [0, 1]
+          : [0, Math.floor((timedItems.length - 1) / 2), timedItems.length - 1];
+
+      for (const labelIndex of xLabelIndices) {
+        const point = coordinates[labelIndex];
+        const xLabel = document.createElementNS(svgNamespace, "text");
+        xLabel.setAttribute("x", point.xPosition.toFixed(1));
+        xLabel.setAttribute("y", String(svgHeight - 8));
+        xLabel.setAttribute(
+          "text-anchor",
+          labelIndex === 0 && xLabelIndices.length > 1
+            ? "start"
+            : labelIndex === timedItems.length - 1 && xLabelIndices.length > 1
+              ? "end"
+              : "middle"
+        );
+        xLabel.setAttribute("fill", "#94a3b8");
+        xLabel.setAttribute("font-size", "11");
+        xLabel.textContent = formatShortTime(point.item.receivedAt);
+        svg.appendChild(xLabel);
+      }
+
+      if (coordinates.length > 1) {
+        const polylinePoints = coordinates
+          .map((point) => point.xPosition.toFixed(1) + "," + point.yPosition.toFixed(1))
+          .join(" ");
+
+        const areaPoints =
+          coordinates[0].xPosition.toFixed(1) + "," + (padTop + plotHeight) + " " +
+          polylinePoints + " " +
+          coordinates[coordinates.length - 1].xPosition.toFixed(1) + "," + (padTop + plotHeight);
+
+        const area = document.createElementNS(svgNamespace, "polygon");
+        area.setAttribute("points", areaPoints);
+        area.setAttribute("fill", "url(#responseAreaGradient)");
+        svg.appendChild(area);
+
+        const line = document.createElementNS(svgNamespace, "polyline");
+        line.setAttribute("points", polylinePoints);
+        line.setAttribute("fill", "none");
+        line.setAttribute("stroke", "#38bdf8");
+        line.setAttribute("stroke-width", "2.2");
+        line.setAttribute("stroke-linejoin", "round");
+        line.setAttribute("stroke-linecap", "round");
+        svg.appendChild(line);
+      }
+
+      for (const point of coordinates) {
+        const circle = document.createElementNS(svgNamespace, "circle");
+        circle.setAttribute("cx", point.xPosition.toFixed(1));
+        circle.setAttribute("cy", point.yPosition.toFixed(1));
+        circle.setAttribute("r", coordinates.length === 1 ? "5" : "3.6");
+        circle.setAttribute("fill", point.item.status === "UP" ? "#22c55e" : "#ef4444");
+        circle.setAttribute("stroke", "#0c1322");
+        circle.setAttribute("stroke-width", "1.5");
+
+        const tooltip = document.createElementNS(svgNamespace, "title");
+        tooltip.textContent =
+          formatTimestamp(point.item.receivedAt) +
+          " | " +
+          point.item.status +
+          " | " +
+          point.item.responseTimeMs +
+          " ms";
+        circle.appendChild(tooltip);
+        svg.appendChild(circle);
+      }
+
+      chartContainerElement.appendChild(svg);
+    }
+
+    function renderHistoryTable(historyItems) {
+      historyTableBodyElement.innerHTML = "";
+
+      for (const heartbeat of historyItems) {
+        const row = document.createElement("tr");
+
+        const timeCell = document.createElement("td");
+        timeCell.textContent = formatTimestamp(heartbeat.receivedAt);
+
+        const statusCell = document.createElement("td");
+        statusCell.appendChild(createStatusBadge(heartbeat.status));
+
+        const responseCell = document.createElement("td");
+        responseCell.textContent = formatResponseTime(heartbeat.responseTimeMs);
+
+        row.appendChild(timeCell);
+        row.appendChild(statusCell);
+        row.appendChild(responseCell);
+        historyTableBodyElement.appendChild(row);
+      }
+    }
+
+    async function loadServiceHistory(serviceName) {
+      historyTitleElement.textContent = serviceName;
+      historyStatusBadgeElement.innerHTML = "";
+      const matchingService = currentServices.find((service) => service.serviceName === serviceName);
+      if (matchingService) {
+        historyStatusBadgeElement.appendChild(createStatusBadge(matchingService.status));
+      }
+      historySubtitleElement.textContent = "Loading recent heartbeats...";
+      historyPanelElement.classList.add("visible");
+
+      try {
+        const encodedName = encodeURIComponent(serviceName);
+        const response = await fetch("/status/" + encodedName + "/history?limit=" + HISTORY_LIMIT);
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        const historyItems = await response.json();
+        historySubtitleElement.textContent =
+          "Showing last " + historyItems.length + " heartbeat" + (historyItems.length === 1 ? "" : "s");
+        renderResponseChart(historyItems);
+        renderHistoryTable(historyItems);
+      } catch (error) {
+        showError("Could not load history for " + serviceName + ": " + error.message);
+      }
+    }
+
+    function selectService(serviceName) {
+      selectedServiceName = serviceName;
+      renderServices(currentServices);
+      loadServiceHistory(serviceName);
+    }
+
+    async function loadStatuses() {
+      refreshButtonElement.disabled = true;
+      try {
+        const response = await fetch("/status");
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        currentServices = await response.json();
+        clearError();
+        renderServices(currentServices);
+
+        const updatedTime = new Date().toLocaleTimeString();
+        lastUpdatedElement.textContent = "Updated " + updatedTime + " | Auto-refresh every 10s";
+
+        if (selectedServiceName) {
+          const stillExists = currentServices.some(
+            (service) => service.serviceName === selectedServiceName
+          );
+          if (stillExists) {
+            await loadServiceHistory(selectedServiceName);
+          } else {
+            selectedServiceName = null;
+            historyPanelElement.classList.remove("visible");
+          }
+        }
+      } catch (error) {
+        loadingStateElement.classList.remove("visible");
+        showError("Could not load service statuses: " + error.message);
+      } finally {
+        refreshButtonElement.disabled = false;
+      }
+    }
+
+    refreshButtonElement.addEventListener("click", () => {
+      loadStatuses();
+    });
+
+    closeHistoryButtonElement.addEventListener("click", () => {
+      selectedServiceName = null;
+      historyPanelElement.classList.remove("visible");
+      renderServices(currentServices);
+    });
+
+    loadStatuses();
+    setInterval(loadStatuses, AUTO_REFRESH_INTERVAL_MS);
+  </script>
+</body>
+</html>
