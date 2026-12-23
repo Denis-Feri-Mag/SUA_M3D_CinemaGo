@@ -10,6 +10,7 @@ Heartbeat / status monitor for the CinemaGo services (Naloga 5). The services se
 | GET    | /status | Current status of all services |
 | GET    | /status/{serviceName} | Details and time of the last heartbeat of one service |
 | GET    | /status/{serviceName}/history?limit=100 | Received heartbeats of one service, newest first |
+| GET    | / | Status page frontend |
 | GET    | /health | Health check |
 
 Swagger is on `/docs`, the spec on `/openapi.json`.
@@ -68,7 +69,7 @@ With docker, from this folder:
 docker compose up --build
 ```
 
-The service is then on http://localhost:8090 and Swagger on http://localhost:8090/docs.
+The status page is then on http://localhost:8090 and Swagger on http://localhost:8090/docs.
 
 Or with cargo, start only the database and run the service:
 
@@ -100,7 +101,7 @@ Invoke-RestMethod http://localhost:8090/status/users-service/history
    - Instance type: Free
 4. Under Environment add `DATABASE_URL` with the Neon connection string. `HEARTBEAT_TIMEOUT_SECONDS` is optional. Render sets `PORT` itself.
 5. Health Check Path: `/health`
-6. After the deploy, Swagger is on `https://<name>.onrender.com/docs`. Put `https://<name>.onrender.com` into `HEARTBEAT_URL_DENIS` in the root `.env` and restart the stack with the dev menu.
+6. After the deploy, the status page is on `https://<name>.onrender.com` and Swagger is on `https://<name>.onrender.com/docs`. Put `https://<name>.onrender.com` into `HEARTBEAT_URL_DENIS` in the root `.env` and restart the stack with the dev menu.
 
 The free Render service goes to sleep after some time without requests. The heartbeats every 30 seconds keep it awake while the stack runs, but the first heartbeat after a sleep can take a while.
 

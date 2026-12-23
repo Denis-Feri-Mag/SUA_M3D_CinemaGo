@@ -1,5 +1,6 @@
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State};
 use axum::http::request::Parts;
+use axum::response::Html;
 use axum::routing::{get, post};
 use axum::Router;
 use serde::de::DeserializeOwned;
@@ -12,6 +13,8 @@ use crate::errors::ApiError;
 use crate::models::responses::HeartbeatResponse;
 use crate::openapi::ApiDoc;
 use crate::state::AppState;
+
+const STATUS_PAGE_HTML: &str = include_str!("../static/index.html");
 
 // Query values like ?limit=abc also get our JSON error
 pub struct QueryParams<T>(pub T);
@@ -33,6 +36,7 @@ where
 
 pub fn create_router(state: AppState) -> Router {
     Router::new()
+        .route("/", get(status_page))
         .route("/health", get(health_controller::health))
         .route("/heartbeat", post(heartbeat_controller::record_heartbeat))
         .route("/status", get(heartbeat_controller::get_all_statuses))
@@ -51,6 +55,10 @@ pub fn create_router(state: AppState) -> Router {
         // Heartbeats are small
         .layer(DefaultBodyLimit::max(16 * 1024))
         .with_state(state)
+}
+
+async fn status_page() -> Html<&'static str> {
+    Html(STATUS_PAGE_HTML)
 }
 
 async fn history_handler(
