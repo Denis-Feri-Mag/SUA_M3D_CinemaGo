@@ -4,6 +4,7 @@ RUN apk add --no-cache musl-dev
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
+COPY static ./static
 RUN cargo build --release
 
 # Run stage, only the binary

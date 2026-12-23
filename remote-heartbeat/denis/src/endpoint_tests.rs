@@ -123,3 +123,23 @@ async fn unknown_path_gives_json_404() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"], "not found");
 }
+
+#[tokio::test]
+async fn status_page_returns_html() {
+    let response = app_without_database()
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    assert!(content_type.contains("text/html"));
+
+    let body_bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body_text = String::from_utf8(body_bytes.to_vec()).unwrap();
+    assert!(body_text.contains("CinemaGo Status"));
+}
