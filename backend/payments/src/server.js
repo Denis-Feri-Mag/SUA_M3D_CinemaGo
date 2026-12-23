@@ -5,6 +5,7 @@ const { createApp } = require('./app');
 const { pool, waitForDatabase, createTables } = require('./db');
 const logger = require('./logger');
 const { startRabbit, stopRabbit } = require('./rabbit');
+const { startHeartbeat, stopHeartbeat } = require('./heartbeat');
 
 // In Docker every service listens on 8080, locally .env sets 8085
 const PORT = Number(process.env.PORT) || 8080;
@@ -24,18 +25,23 @@ async function start() {
   await waitForDatabase();
   await createTables();
 
+  // Heartbeats to the heartbeat services in the cloud (Naloga 5), on start and every 30 s.
+  // Only to the HEARTBEAT_URL_* that are set, a monitor that is down only gives a WARN.
+  startHeartbeat();
+
   const server = createApp().listen(PORT, () => {
     logger.info(`payments service listening on port ${PORT}`);
   });
 
   // Docker sends SIGTERM on "docker compose down", Ctrl+C sends SIGINT.
   // We stop taking new requests, finish the open ones, then close the database pool
-  // and the RabbitMQ connection (this also sends the last logs).
+  // and the RabbitMQ connection (this also sends the last logs). The heartbeat timer stops first.
   let shuttingDown = false;
   function shutdown(signal) {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info(`${signal} received, shutting down`);
+    stopHeartbeat();
     server.close(async () => {
       await pool.end();
       await stopRabbit();
