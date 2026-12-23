@@ -19,11 +19,12 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { startMock, calls, UNKNOWN_MOVIE, BROKEN_MOVIE } = require('./mock-services');
+const { startMock, calls, heartbeats, UNKNOWN_MOVIE, BROKEN_MOVIE } = require('./mock-services');
 const logs = require('./log-checks');
 
 const MOCK_PORT = Number(process.env.MOCK_PORT) || 9103;
 const SERVICE_PORT = 18083;
+const UNREACHABLE_HEARTBEAT_URL = 'http://127.0.0.1:18079'; // nothing listens there
 let baseUrl = process.env.BASE_URL;
 let child;
 let mock;
@@ -78,6 +79,12 @@ async function startService() {
       DB_URL: dbUrl,
       MOVIES_URL: `http://127.0.0.1:${MOCK_PORT}`,
       RABBITMQ_URL: RABBITMQ_URL || '',
+      // Heartbeats (Naloga 5): one to the fake heartbeat service in the mock, one to a port where
+      // nothing listens (only a WARN), the other two are empty and skipped
+      HEARTBEAT_URL_MATEA: `http://127.0.0.1:${MOCK_PORT}/`,
+      HEARTBEAT_URL_MILA: UNREACHABLE_HEARTBEAT_URL,
+      HEARTBEAT_URL_DENIS: '',
+      HEARTBEAT_URL_MARIJA: ' ',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -454,6 +461,27 @@ test('clean up the logging test screening', async () => {
   await call('DELETE', `/screenings/${loggedScreening.id}/bookings/${resA}`);
   expectStatus(await call('DELETE', `/screenings/${loggedScreening.id}`), 204);
 });
+
+// Only when this script started the service: it sends its heartbeats to the mock
+if (!process.env.BASE_URL) {
+  test('heartbeat on start: { imeStoritve, status, odzivniCasMs }, unreachable monitor only a WARN', async () => {
+    const heartbeat = await logs.waitFor(() => heartbeats[0], 'the first heartbeat');
+    assert.deepEqual(Object.keys(heartbeat).sort(), ['imeStoritve', 'odzivniCasMs', 'status']);
+    assert.equal(heartbeat.imeStoritve, SERVICE);
+    assert.equal(heartbeat.status, 'UP', 'the database answers');
+    assert.ok(Number.isInteger(heartbeat.odzivniCasMs) && heartbeat.odzivniCasMs >= 0, 'odzivniCasMs is the SELECT 1 time');
+
+    const started = serviceLines.find((line) => line.includes('sending heartbeats to'));
+    assert.equal(logs.checkLine(started, SERVICE, '-').message, 'sending heartbeats to 2 heartbeat service(s)', 'empty urls are skipped');
+    const warning = await logs.waitFor(
+      () => serviceLines.find((line) => line.includes(`could not send heartbeat to ${UNREACHABLE_HEARTBEAT_URL}/heartbeat`)),
+      'the WARN for the unreachable heartbeat service',
+    );
+    assert.equal(logs.checkLine(warning, SERVICE, '-').level, 'WARN');
+    // The service still answers
+    expectStatus(await call('GET', '/health'), 200);
+  });
+}
 
 // When we started the service ourselves we can also stop the fake movies service completely
 if (!process.env.BASE_URL) {

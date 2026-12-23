@@ -1,0 +1,21 @@
+{
+  "name": "heartbeat-matea",
+  "version": "1.0.0",
+  "description": "CinemaGo heartbeat / status monitor (Naloga 5, Matea), runs on Render with a Neon database",
+  "private": true,
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --env-file=.env src/server.js",
+    "test": "node tests/api-test.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "js-yaml": "^4.1.0",
+    "pg": "^8.23.1",
+    "swagger-ui-express": "^5.0.1"
+  }
+}

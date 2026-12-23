@@ -185,6 +185,11 @@ services:
       DB_URL: postgres://m3d_screenings:${SCREENINGS_DB_PASSWORD}@screenings-db:5432/m3d_screenings
       MOVIES_URL: ${MOVIES_URL:-http://movies:8080}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Heartbeat services in the cloud (Naloga 5), empty = no heartbeats to that one
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
     depends_on:
       screenings-db:
         condition: service_healthy
@@ -303,6 +308,11 @@ services:
       NOTIFICATIONS_URL: ${NOTIFICATIONS_URL:-http://notifications:8080}
       RESERVATIONS_URL: ${RESERVATIONS_URL:-http://reservations:8080}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Heartbeat services in the cloud (Naloga 5), empty = no heartbeats to that one
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
     depends_on:
       payments-db:
         condition: service_healthy

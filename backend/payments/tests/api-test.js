@@ -21,6 +21,7 @@ const {
   notifications,
   paidReservations,
   calls,
+  heartbeats,
   FAILING_USER,
   FAILING_RESERVATION_USER,
   MISSING_RESERVATION,
@@ -31,6 +32,7 @@ const logs = require('./log-checks');
 
 const MOCK_PORT = Number(process.env.MOCK_PORT) || 9105;
 const SERVICE_PORT = 18085;
+const UNREACHABLE_HEARTBEAT_URL = 'http://127.0.0.1:18079'; // nothing listens there
 const REMOTE = Boolean(process.env.BASE_URL); // test a service that is already running
 const baseUrl = process.env.BASE_URL || `http://127.0.0.1:${SERVICE_PORT}`;
 let child;
@@ -84,6 +86,12 @@ async function startService() {
       NOTIFICATIONS_URL: `http://127.0.0.1:${MOCK_PORT}`,
       RESERVATIONS_URL: `http://127.0.0.1:${MOCK_PORT}`,
       RABBITMQ_URL: RABBITMQ_URL || '',
+      // Heartbeats (Naloga 5): one to the fake heartbeat service in the mock, one to a port where
+      // nothing listens (only a WARN), the other two are empty and skipped
+      HEARTBEAT_URL_MATEA: `http://127.0.0.1:${MOCK_PORT}/`,
+      HEARTBEAT_URL_MILA: UNREACHABLE_HEARTBEAT_URL,
+      HEARTBEAT_URL_DENIS: '',
+      HEARTBEAT_URL_MARIJA: ' ',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -482,6 +490,25 @@ if (RABBITMQ_URL) {
     assert.ok(!logListener.messages.some((m) => JSON.stringify(m.entry).includes(GOOD_CARD)));
   }, { remote: true });
 }
+
+// Only when this script started the service: it sends its heartbeats to the mock
+test('heartbeat on start: { imeStoritve, status, odzivniCasMs }, unreachable monitor only a WARN', async () => {
+  const heartbeat = await logs.waitFor(() => heartbeats[0], 'the first heartbeat');
+  assert.deepEqual(Object.keys(heartbeat).sort(), ['imeStoritve', 'odzivniCasMs', 'status']);
+  assert.equal(heartbeat.imeStoritve, SERVICE);
+  assert.equal(heartbeat.status, 'UP', 'the database answers');
+  assert.ok(Number.isInteger(heartbeat.odzivniCasMs) && heartbeat.odzivniCasMs >= 0, 'odzivniCasMs is the SELECT 1 time');
+
+  const started = serviceLines.find((line) => line.includes('sending heartbeats to'));
+  assert.equal(logs.checkLine(started, SERVICE, '-').message, 'sending heartbeats to 2 heartbeat service(s)', 'empty urls are skipped');
+  const warning = await logs.waitFor(
+    () => serviceLines.find((line) => line.includes(`could not send heartbeat to ${UNREACHABLE_HEARTBEAT_URL}/heartbeat`)),
+    'the WARN for the unreachable heartbeat service',
+  );
+  assert.equal(logs.checkLine(warning, SERVICE, '-').level, 'WARN');
+  // The service still answers
+  expectStatus(await call('GET', '/health'), 200);
+});
 
 test('notifications and reservations stopped: paying still works, a new payment gives 503', async () => {
   // Created while reservations still answers

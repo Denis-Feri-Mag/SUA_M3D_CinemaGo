@@ -106,6 +106,22 @@ Like the "Logging" section in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md). 
 Code: `src/logger.js` (log line + JSON), `src/rabbit.js` (connection, reconnect), `src/correlation.js` (middleware),
 `src/clients/call-service.js` (calls to other services with the id and their logs).
 
+## Heartbeat
+
+For the heartbeat / status monitors in the cloud (Naloga 5), the same way as users, reservations and logs (`src/heartbeat.js`):
+
+- On start and then every 30 seconds the service sends `POST <url>/heartbeat` to every `HEARTBEAT_URL_*` that is set
+  (`HEARTBEAT_URL_DENIS`, `HEARTBEAT_URL_MATEA`, `HEARTBEAT_URL_MILA`, `HEARTBEAT_URL_MARIJA`). Empty ones are skipped,
+  with none set it sends nothing.
+- Body: `{ "imeStoritve": "screenings-service", "status": "UP", "odzivniCasMs": 3 }`. `odzivniCasMs` is how long `SELECT 1`
+  on the screenings database took. If the database does not answer, `status` is `DOWN`.
+- A monitor that cannot be reached (or answers an error) only gives a `WARN` like
+  `could not send heartbeat to https://x.onrender.com/heartbeat: timeout`, the service keeps working.
+  The timeout is 60 seconds, because a free Render service can be asleep at first.
+- On start it logs `sending heartbeats to N heartbeat service(s)`. On SIGTERM/SIGINT the timer stops before the database pool closes.
+- The urls are the base urls without `/heartbeat` and without a slash at the end. In Docker they come from the root `.env`,
+  for a local run from `backend/screenings/.env`. A monitor running on your machine is `http://host.docker.internal:<port>` from Docker.
+
 ## Code layout
 
 - `src/server.js` start: wait for the database, create tables, listen, close cleanly on SIGTERM/SIGINT
@@ -115,9 +131,10 @@ Code: `src/logger.js` (log line + JSON), `src/rabbit.js` (connection, reconnect)
 - `src/clients/movies.js` call to the movies service
 - `src/logger.js`, `src/rabbit.js`, `src/correlation.js`, `src/clients/call-service.js` logging, see "Logging"
 - `src/helpers.js` error class and id/paging checks
+- `src/heartbeat.js` heartbeats to the monitors in the cloud, see "Heartbeat"
 - `tests/api-test.js` tests for every endpoint, plain Node without a test framework
 - `tests/mock-services.js` fake movies + notifications service, used by the tests and `docker-compose.matea-test.yml`.
-  `GET /calls` shows every call it got with its X-Correlation-Id
+  `GET /calls` shows every call it got with its X-Correlation-Id, `POST /heartbeat` is a fake heartbeat service
 - `tests/log-checks.js` helpers for the logging tests (log line format, temporary RabbitMQ queue)
 
 ## Env variables
@@ -128,6 +145,7 @@ Code: `src/logger.js` (log line + JSON), `src/rabbit.js` (connection, reconnect)
 | DB_URL     | Postgres connection string for m3d_screenings      |
 | MOVIES_URL | Base URL of the movies service, no trailing slash  |
 | RABBITMQ_URL | RabbitMQ for the logs, like `amqp://cinemago:changeme@localhost:5672`. Not set = logs only on stdout |
+| HEARTBEAT_URL_DENIS, _MATEA, _MILA, _MARIJA | Base URLs of the heartbeat services, like `https://x.onrender.com`. Empty = no heartbeats to that one |
 
 ## Run
 

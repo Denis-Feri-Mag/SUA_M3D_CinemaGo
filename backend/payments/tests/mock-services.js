@@ -10,6 +10,7 @@
 //                         user 00000000-0000-0000-0000-000000000001 answers 409 (to test failures)
 //   GET  /calls           every call the mock got with its X-Correlation-Id header (newest last),
 //                         so the tests can check that payments passes the id on
+//   POST /heartbeat       fake heartbeat service (Naloga 5), saves the body, answers 201
 //   GET  /health          { status: "ok" }
 //
 // Run it alone:  node tests/mock-services.js   (port MOCK_PORT, default 9105)
@@ -24,10 +25,25 @@ const OTHER_USERS_RESERVATION = 9;
 const notifications = [];
 const paidReservations = [];
 const calls = []; // { method, path, correlationId }
+const heartbeats = []; // bodies of POST /heartbeat { imeStoritve, status, odzivniCasMs }
 
 function sendJson(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
+}
+
+// POST /heartbeat like a heartbeat service: saves the body, answers 201
+function saveHeartbeat(req, res) {
+  let text = '';
+  req.on('data', (chunk) => { text += chunk; });
+  req.on('end', () => {
+    try {
+      heartbeats.push(JSON.parse(text));
+    } catch {
+      return sendJson(res, 400, { error: 'invalid request body' });
+    }
+    return sendJson(res, 201, { id: heartbeats.length });
+  });
 }
 
 function handler(req, res) {
@@ -39,6 +55,10 @@ function handler(req, res) {
   }
   if (req.method === 'GET' && url.pathname === '/calls') {
     return sendJson(res, 200, calls);
+  }
+  // Fake heartbeat service (Naloga 5), kept apart from "calls"
+  if (req.method === 'POST' && url.pathname === '/heartbeat') {
+    return saveHeartbeat(req, res);
   }
   calls.push({ method: req.method, path: url.pathname, correlationId: req.headers['x-correlation-id'] || null });
 
@@ -107,6 +127,7 @@ module.exports = {
   notifications,
   paidReservations,
   calls,
+  heartbeats,
   FAILING_USER,
   FAILING_RESERVATION_USER,
   MISSING_RESERVATION,
