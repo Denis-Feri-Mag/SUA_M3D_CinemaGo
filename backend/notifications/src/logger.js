@@ -164,4 +164,5 @@ module.exports = {
   correlationId,
   start,
   stop,
+  SERVICE,
 };

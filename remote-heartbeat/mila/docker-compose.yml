@@ -1,0 +1,33 @@
+# Local test setup: the heartbeat service with its own postgres (in the cloud it is Neon).
+# Run from this folder:  docker compose up --build
+# Status page on http://localhost:8092, Swagger on http://localhost:8092/docs
+# Ports 8092 and 5442, so it can run next to Denis's (8090, 5440) and Matea's (8091, 5441).
+# To use another database (like Neon) set HEARTBEAT_DOCKER_DATABASE_URL in .env in this folder.
+name: heartbeat-mila
+
+services:
+  heartbeat:
+    build: .
+    ports:
+      - "8092:8080"
+    environment:
+      PORT: 8080
+      DATABASE_URL: ${HEARTBEAT_DOCKER_DATABASE_URL:-postgres://heartbeat:changeme@heartbeat-db:5432/heartbeat}
+      HEARTBEAT_TIMEOUT_SECONDS: ${HEARTBEAT_TIMEOUT_SECONDS:-60}
+    depends_on:
+      heartbeat-db:
+        condition: service_healthy
+
+  heartbeat-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: heartbeat
+      POSTGRES_USER: heartbeat
+      POSTGRES_PASSWORD: changeme
+    # Also reachable from a local "npm run dev" and the tests on localhost:5442
+    ports:
+      - "5442:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heartbeat -d heartbeat"]
+      interval: 5s
+      retries: 10

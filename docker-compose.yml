@@ -365,6 +365,11 @@ services:
       DB_URL: postgres://m3d_reviews:${REVIEWS_DB_PASSWORD}@reviews-db:5432/m3d_reviews
       MOVIES_URL: ${MOVIES_URL:-http://movies:8080}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Heartbeat services in the cloud (Naloga 5), empty = no heartbeats to that one
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
       interval: 10s
@@ -416,6 +421,11 @@ services:
       DB_URL: postgres://m3d_notifications:${NOTIFICATIONS_DB_PASSWORD}@notifications-db:5432/m3d_notifications
       USERS_URL: ${USERS_URL:-http://users:8080}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672}
+      # Heartbeat services in the cloud (Naloga 5), empty = no heartbeats to that one
+      HEARTBEAT_URL_DENIS: ${HEARTBEAT_URL_DENIS:-}
+      HEARTBEAT_URL_MATEA: ${HEARTBEAT_URL_MATEA:-}
+      HEARTBEAT_URL_MILA: ${HEARTBEAT_URL_MILA:-}
+      HEARTBEAT_URL_MARIJA: ${HEARTBEAT_URL_MARIJA:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
       interval: 10s

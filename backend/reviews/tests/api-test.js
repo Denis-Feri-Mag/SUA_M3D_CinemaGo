@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const { startMock, UNKNOWN_MOVIE, BROKEN_MOVIE, SLOW_MOVIE } = require('./mock-services');
+const { startMock, heartbeats, UNKNOWN_MOVIE, BROKEN_MOVIE, SLOW_MOVIE } = require('./mock-services');
 
 const MOCK_PORT = Number(process.env.MOCK_PORT) || 9102;
 const GATEWAY = process.env.GATEWAY === 'true';
@@ -56,7 +56,14 @@ async function startService() {
   const dbUrl = process.env.TEST_DB_URL || process.env.DB_URL
     || 'postgres://m3d_reviews:changeme@localhost:5437/m3d_reviews';
   child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
-    env: { ...process.env, PORT: '18086', DB_URL: dbUrl, MOVIES_URL: `http://127.0.0.1:${MOCK_PORT}` },
+    env: { ...process.env, PORT: '18086', DB_URL: dbUrl, MOVIES_URL: `http://127.0.0.1:${MOCK_PORT}`,
+      // Heartbeats (Naloga 5): one to the fake heartbeat service in the mock, one to a port where
+      // nothing listens (only a WARN), the other two are empty and skipped
+      HEARTBEAT_URL_MILA: `http://127.0.0.1:${MOCK_PORT}/`,
+      HEARTBEAT_URL_DENIS: 'http://127.0.0.1:18079',
+      HEARTBEAT_URL_MATEA: '',
+      HEARTBEAT_URL_MARIJA: ' ',
+    },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   baseUrl = 'http://127.0.0.1:18086';
@@ -331,6 +338,20 @@ if (!GATEWAY) {
     expectError(await call('POST', '/reviews', { movieId: movie, rating: 5 }, as(randomUUID())), 503, 'movies service unavailable');
   });
 }
+
+test('heartbeat on start: { imeStoritve, status, odzivniCasMs }, unreachable monitor does not matter', async () => {
+  if (!child) return console.log('   (skipped, only when the test starts the service itself)');
+  for (let attempt = 0; attempt < 50 && heartbeats.length === 0; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const heartbeat = heartbeats[0];
+  assert.ok(heartbeat, 'no heartbeat arrived');
+  assert.deepEqual(Object.keys(heartbeat).sort(), ['imeStoritve', 'odzivniCasMs', 'status']);
+  assert.equal(heartbeat.imeStoritve, 'reviews-service');
+  assert.equal(heartbeat.status, 'UP');
+  assert.ok(Number.isInteger(heartbeat.odzivniCasMs) && heartbeat.odzivniCasMs >= 0);
+  assert.equal((await call('GET', '/health', undefined, {})).status, 200);
+});
 
 async function main() {
   mock = await startMock(MOCK_PORT);

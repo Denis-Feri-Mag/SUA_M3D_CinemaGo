@@ -1,0 +1,250 @@
+openapi: 3.0.3
+info:
+  title: CinemaGo heartbeat service (Mila)
+  version: 1.0.0
+  description: |
+    Heartbeat / status monitor for the CinemaGo services (Naloga 5). The services send a heartbeat
+    with POST /heartbeat on start and every 30 seconds.
+
+    A service is UP when its last heartbeat is not older than HEARTBEAT_TIMEOUT_SECONDS (default 60)
+    and said UP. Otherwise it is DOWN.
+
+    The API is the same as the one of Denis's and Matea's heartbeat services, so a service can send the same
+    heartbeat to every monitor.
+
+    Errors are JSON like {"error": "service not found"}.
+tags:
+  - name: heartbeat
+    description: Record heartbeats
+  - name: status
+    description: Current status and history
+  - name: health
+    description: Service status
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Health check
+      description: Returns ok when the service is running.
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+              example: { status: ok }
+
+  /heartbeat:
+    post:
+      tags: [heartbeat]
+      summary: Record a heartbeat
+      description: >
+        Called by the services, on start and then every 30 seconds. Saves the heartbeat with the
+        time it was received. status is trimmed and saved in upper case, imeStoritve is trimmed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HeartbeatRequest' }
+            example: { imeStoritve: reviews-service, status: UP, odzivniCasMs: 42 }
+      responses:
+        '201':
+          description: Heartbeat saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HeartbeatResponse' }
+        '400':
+          description: >
+            imeStoritve is empty or longer than 100 characters, status is not UP or DOWN, odzivniCasMs is negative,
+            or the body is not valid JSON with the right types (invalid request body).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: status must be UP or DOWN }
+
+  /status:
+    get:
+      tags: [status]
+      summary: Current status of all services
+      description: >
+        One entry per service that sent at least one heartbeat, sorted by name. A service is DOWN
+        when its last heartbeat is older than HEARTBEAT_TIMEOUT_SECONDS (default 60) or when it said DOWN.
+      responses:
+        '200':
+          description: Status of every service, can be empty.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ServiceStatusResponse' }
+
+  /status/{serviceName}:
+    get:
+      tags: [status]
+      summary: Details and last heartbeat of one service
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+      responses:
+        '200':
+          description: Status and last heartbeat of the service.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceStatusResponse' }
+        '404':
+          description: No heartbeat was received from this service yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: service not found }
+
+  /status/{serviceName}/history:
+    get:
+      tags: [status]
+      summary: Heartbeat history of one service
+      description: Received heartbeats of the service with their response times, newest first.
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+        - name: limit
+          in: query
+          required: false
+          description: How many heartbeats to return, 1 to 1000 (default 100)
+          schema: { type: integer, format: int64, minimum: 1, maximum: 1000, default: 100 }
+          example: 100
+      responses:
+        '200':
+          description: The heartbeats, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/HeartbeatResponse' }
+        '400':
+          description: limit is not a number (invalid query value) or not between 1 and 1000.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: limit must be between 1 and 1000 }
+        '404':
+          description: No heartbeat was received from this service yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: service not found }
+
+components:
+  parameters:
+    ServiceName:
+      name: serviceName
+      in: path
+      required: true
+      description: Service name, like reviews-service
+      schema: { type: string }
+      example: reviews-service
+
+  schemas:
+    HeartbeatRequest:
+      type: object
+      description: Body of POST /heartbeat. The field names are the ones from the assignment.
+      required: [imeStoritve, status]
+      properties:
+        imeStoritve:
+          type: string
+          description: Name of the service that sends the heartbeat.
+          example: reviews-service
+        status:
+          type: string
+          description: UP or DOWN, what the service says about itself.
+          example: UP
+        odzivniCasMs:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 0
+          description: How long a simple check in the service took, in milliseconds. Can be left out.
+          example: 42
+
+    HeartbeatResponse:
+      type: object
+      description: One saved heartbeat.
+      required: [id, serviceName, status, receivedAt]
+      properties:
+        id:
+          type: integer
+          description: Id in the database.
+          example: 7
+        serviceName:
+          type: string
+          example: reviews-service
+        status:
+          type: string
+          description: Status the service sent.
+          example: UP
+        responseTimeMs:
+          type: integer
+          format: int32
+          nullable: true
+          example: 42
+        receivedAt:
+          type: string
+          format: date-time
+          description: When the heartbeat was received (UTC).
+          example: '2026-12-23T10:15:30.123Z'
+
+    ServiceStatusResponse:
+      type: object
+      description: Current status of one service.
+      required: [serviceName, status, reportedStatus, lastHeartbeat, secondsSinceLastHeartbeat, heartbeatCount]
+      properties:
+        serviceName:
+          type: string
+          description: Name the service sent in imeStoritve.
+          example: reviews-service
+        status:
+          type: string
+          enum: [UP, DOWN]
+          description: UP when the last heartbeat is not older than HEARTBEAT_TIMEOUT_SECONDS and said UP, otherwise DOWN.
+          example: UP
+        reportedStatus:
+          type: string
+          description: Status the service sent with its last heartbeat.
+          example: UP
+        lastHeartbeat:
+          type: string
+          format: date-time
+          description: When the last heartbeat was received (UTC).
+          example: '2026-12-23T10:15:30.123Z'
+        secondsSinceLastHeartbeat:
+          type: integer
+          description: Seconds since the last heartbeat.
+          example: 12
+        responseTimeMs:
+          type: integer
+          format: int32
+          nullable: true
+          description: Response time from the last heartbeat, in milliseconds.
+          example: 42
+        heartbeatCount:
+          type: integer
+          description: How many heartbeats were received from this service.
+          example: 120
+
+    HealthResponse:
+      type: object
+      description: Health check answer.
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: Always ok when the service is running.
+          example: ok
+
+    ErrorResponse:
+      type: object
+      description: Every error in this service has this shape.
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Short message that says what went wrong.
+          example: service not found
