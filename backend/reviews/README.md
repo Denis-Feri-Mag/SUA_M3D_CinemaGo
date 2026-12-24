@@ -110,6 +110,16 @@ Every log line goes to stdout and to RabbitMQ (exchange `cinemago-logs`, routing
 - **If RabbitMQ is down** the service keeps working: lines are printed on stdout and the last 500 are kept in memory. The service connects again every 5 seconds and sends them
 - **See the logs in RabbitMQ:** open http://localhost:15672 (login from `.env`), Queues, `cinemago-logs-queue`, Get messages. The logs service saves them with `POST /api/logs` (admin) and you read them with `GET /api/logs/{dateFrom}/{dateTo}`
 
+## Heartbeats
+
+On start and then every 30 seconds the service sends `POST <url>/heartbeat` to every `HEARTBEAT_URL_DENIS`, `HEARTBEAT_URL_MATEA`, `HEARTBEAT_URL_MILA` and `HEARTBEAT_URL_MARIJA` that is set (`src/heartbeat.js`):
+
+```json
+{ "imeStoritve": "reviews-service", "status": "UP", "odzivniCasMs": 3 }
+```
+
+`odzivniCasMs` is the time of a `SELECT 1` on our database, `status` is `DOWN` when the database does not answer. A monitor that is down or slow only gives a `WARN`, requests are not affected. The URLs are base URLs without `/heartbeat`. No URL set = nothing is sent.
+
 ## Tests
 
 `npm test` starts a fake movies service (`tests/mock-services.js`) and the service itself, then calls every endpoint (200, 201, 204, 400, 403, 404, 409, 503). It needs a database:

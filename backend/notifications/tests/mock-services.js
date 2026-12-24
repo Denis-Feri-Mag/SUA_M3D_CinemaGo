@@ -4,6 +4,7 @@
 //       ffffffff-ffff-4fff-8fff-ffffffffffff   404 (user does not exist)
 //       eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee   500 (users is broken)
 //       dddddddd-dddd-4ddd-8ddd-dddddddddddd   no answer for 5 seconds (our timeout is 3)
+//   POST /heartbeat  -> fake heartbeat service (Naloga 5), saves the body, answers 201
 //   GET /auth/verify -> what Traefik calls to check a token. Tokens are
 //       "user-<uuid>" or "admin-<uuid>", the answer sets X-User-Id and X-User-Role.
 //
@@ -20,8 +21,20 @@ function send(res, status, body, headers = {}) {
   res.end(JSON.stringify(body));
 }
 
+const heartbeats = []; // bodies of POST /heartbeat
+
 function handler(req, res) {
   const url = new URL(req.url, 'http://mock');
+
+  if (req.method === 'POST' && url.pathname === '/heartbeat') {
+    let text = '';
+    req.on('data', (chunk) => { text += chunk; });
+    req.on('end', () => {
+      heartbeats.push(JSON.parse(text));
+      send(res, 201, {});
+    });
+    return;
+  }
 
   const userMatch = url.pathname.match(/^\/users\/([0-9a-f-]{36})$/i);
   if (req.method === 'GET' && userMatch) {
@@ -49,7 +62,7 @@ function startMock(port) {
   });
 }
 
-module.exports = { startMock, UNKNOWN_USER, BROKEN_USER, SLOW_USER };
+module.exports = { startMock, heartbeats, UNKNOWN_USER, BROKEN_USER, SLOW_USER };
 
 if (require.main === module) {
   const port = Number(process.env.MOCK_PORT) || 9101;

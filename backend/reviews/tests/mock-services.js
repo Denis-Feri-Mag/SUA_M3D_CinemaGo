@@ -4,6 +4,7 @@
 //       2000000000   404 (movie does not exist)
 //       2000000001   500 (movies is broken)
 //       2000000002   no answer for 5 seconds (our timeout is 3)
+//   POST /heartbeat  -> fake heartbeat service (Naloga 5), saves the body, answers 201
 //   GET /auth/verify -> what Traefik calls to check a token. Tokens are
 //       "user-<uuid>" or "admin-<uuid>", the answer sets X-User-Id and X-User-Role.
 //
@@ -20,8 +21,20 @@ function send(res, status, body, headers = {}) {
   res.end(JSON.stringify(body));
 }
 
+const heartbeats = []; // bodies of POST /heartbeat
+
 function handler(req, res) {
   const url = new URL(req.url, 'http://mock');
+
+  if (req.method === 'POST' && url.pathname === '/heartbeat') {
+    let text = '';
+    req.on('data', (chunk) => { text += chunk; });
+    req.on('end', () => {
+      heartbeats.push(JSON.parse(text));
+      send(res, 201, {});
+    });
+    return;
+  }
 
   const movieMatch = url.pathname.match(/^\/movies\/([0-9]+)$/);
   if (req.method === 'GET' && movieMatch) {
@@ -49,7 +62,7 @@ function startMock(port) {
   });
 }
 
-module.exports = { startMock, UNKNOWN_MOVIE, BROKEN_MOVIE, SLOW_MOVIE };
+module.exports = { startMock, heartbeats, UNKNOWN_MOVIE, BROKEN_MOVIE, SLOW_MOVIE };
 
 if (require.main === module) {
   const port = Number(process.env.MOCK_PORT) || 9102;
