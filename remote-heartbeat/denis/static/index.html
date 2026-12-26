@@ -521,6 +521,92 @@
       display: block;
     }
 
+    .chart-hover-area {
+      position: relative;
+    }
+
+    .chart-overlay {
+      fill: transparent;
+      cursor: crosshair;
+      touch-action: pan-y;
+    }
+
+    .chart-crosshair {
+      stroke: #94a3b8;
+      stroke-width: 1;
+      stroke-dasharray: 4 4;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .chart-active-ring,
+    .chart-active-dot {
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 5;
+      min-width: 220px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0b1220;
+      border: 1px solid #334155;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      visibility: hidden;
+      opacity: 0;
+    }
+
+    .chart-tooltip.visible {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    .chart-tooltip-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .chart-tooltip-position {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .chart-tooltip-response {
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .chart-tooltip-difference {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+      margin-bottom: 8px;
+    }
+
+    .chart-tooltip-time {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 0.76rem;
+    }
+
+    .chart-tooltip-relative {
+      color: var(--text-muted);
+    }
+
     .chart-empty {
       text-align: center;
       padding: 40px 12px;
@@ -771,6 +857,38 @@
         return "n/a";
       }
       return responseTimeMs + " ms";
+    }
+
+    function formatFullTimestamp(isoString) {
+      const parsedDate = new Date(isoString);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return isoString;
+      }
+      return parsedDate.toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function formatRelativeTime(isoString) {
+      const parsedDate = new Date(isoString);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return "";
+      }
+      return formatRelativeSeconds((Date.now() - parsedDate.getTime()) / 1000);
+    }
+
+    function formatDifferenceFromAverage(responseTimeMs, averageValue) {
+      const difference = responseTimeMs - averageValue;
+      if (difference === 0) {
+        return "equal to avg";
+      }
+      const sign = difference > 0 ? "+" : "-";
+      return sign + Math.abs(difference) + " ms vs avg";
     }
 
     function createStatusBadge(statusText) {
@@ -1085,19 +1203,166 @@
         circle.setAttribute("stroke", "#0c1322");
         circle.setAttribute("stroke-width", "1.5");
 
-        const tooltip = document.createElementNS(svgNamespace, "title");
-        tooltip.textContent =
-          formatTimestamp(point.item.receivedAt) +
-          " | " +
-          point.item.status +
-          " | " +
-          point.item.responseTimeMs +
-          " ms";
-        circle.appendChild(tooltip);
         svg.appendChild(circle);
       }
 
-      chartContainerElement.appendChild(svg);
+      // Hover elements: crosshair line and highlighted point
+      const crosshair = document.createElementNS(svgNamespace, "line");
+      crosshair.setAttribute("class", "chart-crosshair");
+      crosshair.setAttribute("y1", String(padTop));
+      crosshair.setAttribute("y2", String(padTop + plotHeight));
+      crosshair.setAttribute("shape-rendering", "crispEdges");
+      svg.appendChild(crosshair);
+
+      const activeRing = document.createElementNS(svgNamespace, "circle");
+      activeRing.setAttribute("class", "chart-active-ring");
+      activeRing.setAttribute("r", "8");
+      activeRing.setAttribute("fill", "none");
+      activeRing.setAttribute("stroke-width", "2");
+      svg.appendChild(activeRing);
+
+      const activeDot = document.createElementNS(svgNamespace, "circle");
+      activeDot.setAttribute("class", "chart-active-dot");
+      activeDot.setAttribute("r", "4.5");
+      activeDot.setAttribute("stroke", "#0c1322");
+      activeDot.setAttribute("stroke-width", "1.5");
+      svg.appendChild(activeDot);
+
+      // Transparent overlay so the mouse works anywhere over the plot
+      const overlay = document.createElementNS(svgNamespace, "rect");
+      overlay.setAttribute("class", "chart-overlay");
+      overlay.setAttribute("x", String(padLeft));
+      overlay.setAttribute("y", String(padTop));
+      overlay.setAttribute("width", String(plotWidth));
+      overlay.setAttribute("height", String(plotHeight));
+      svg.appendChild(overlay);
+
+      const hoverArea = document.createElement("div");
+      hoverArea.className = "chart-hover-area";
+
+      const tooltipElement = document.createElement("div");
+      tooltipElement.className = "chart-tooltip";
+
+      const tooltipTop = document.createElement("div");
+      tooltipTop.className = "chart-tooltip-top";
+      const tooltipBadgeSlot = document.createElement("span");
+      const tooltipPosition = document.createElement("span");
+      tooltipPosition.className = "chart-tooltip-position";
+      tooltipTop.appendChild(tooltipBadgeSlot);
+      tooltipTop.appendChild(tooltipPosition);
+
+      const tooltipResponse = document.createElement("div");
+      tooltipResponse.className = "chart-tooltip-response";
+
+      const tooltipDifference = document.createElement("div");
+      tooltipDifference.className = "chart-tooltip-difference";
+
+      const tooltipTime = document.createElement("div");
+      tooltipTime.className = "chart-tooltip-time";
+      const tooltipRelative = document.createElement("span");
+      tooltipRelative.className = "chart-tooltip-relative";
+
+      tooltipElement.appendChild(tooltipTop);
+      tooltipElement.appendChild(tooltipResponse);
+      tooltipElement.appendChild(tooltipDifference);
+      tooltipElement.appendChild(tooltipTime);
+
+      function showChartHover(pointIndex) {
+        const point = coordinates[pointIndex];
+        const isUp = point.item.status === "UP";
+        const pointColor = isUp ? "#22c55e" : "#ef4444";
+        const pointX = point.xPosition.toFixed(1);
+        const pointY = point.yPosition.toFixed(1);
+
+        crosshair.setAttribute("x1", pointX);
+        crosshair.setAttribute("x2", pointX);
+        crosshair.style.visibility = "visible";
+
+        activeRing.setAttribute("cx", pointX);
+        activeRing.setAttribute("cy", pointY);
+        activeRing.setAttribute("stroke", pointColor);
+        activeRing.style.visibility = "visible";
+
+        activeDot.setAttribute("cx", pointX);
+        activeDot.setAttribute("cy", pointY);
+        activeDot.setAttribute("fill", pointColor);
+        activeDot.style.visibility = "visible";
+
+        tooltipBadgeSlot.innerHTML = "";
+        tooltipBadgeSlot.appendChild(createStatusBadge(point.item.status));
+        tooltipPosition.textContent = "Heartbeat " + (pointIndex + 1) + " of " + coordinates.length;
+        tooltipResponse.textContent = point.item.responseTimeMs + " ms";
+        tooltipDifference.textContent = formatDifferenceFromAverage(point.item.responseTimeMs, averageValue);
+
+        tooltipTime.textContent = formatFullTimestamp(point.item.receivedAt);
+        const relativeText = formatRelativeTime(point.item.receivedAt);
+        if (relativeText) {
+          tooltipRelative.textContent = " (" + relativeText + ")";
+          tooltipTime.appendChild(tooltipRelative);
+        }
+
+        tooltipElement.classList.add("visible");
+        positionChartTooltip(point);
+      }
+
+      function positionChartTooltip(point) {
+        const svgRect = svg.getBoundingClientRect();
+        const areaRect = hoverArea.getBoundingClientRect();
+        const pointPixelX = svgRect.left - areaRect.left + (point.xPosition / svgWidth) * svgRect.width;
+        const pointPixelY = svgRect.top - areaRect.top + (point.yPosition / svgHeight) * svgRect.height;
+        const tooltipWidth = tooltipElement.offsetWidth;
+        const tooltipHeight = tooltipElement.offsetHeight;
+        const gap = 14;
+
+        // Put the tooltip on the right of the point, flip to the left if it would not fit
+        let left = pointPixelX + gap;
+        if (left + tooltipWidth > areaRect.width) {
+          left = pointPixelX - gap - tooltipWidth;
+        }
+        left = Math.max(0, Math.min(left, areaRect.width - tooltipWidth));
+
+        let top = pointPixelY - tooltipHeight / 2;
+        top = Math.max(0, Math.min(top, areaRect.height - tooltipHeight));
+
+        tooltipElement.style.left = Math.round(left) + "px";
+        tooltipElement.style.top = Math.round(top) + "px";
+      }
+
+      function hideChartHover() {
+        crosshair.style.visibility = "hidden";
+        activeRing.style.visibility = "hidden";
+        activeDot.style.visibility = "hidden";
+        tooltipElement.classList.remove("visible");
+      }
+
+      function handleChartPointerMove(event) {
+        const svgRect = svg.getBoundingClientRect();
+        if (svgRect.width === 0) {
+          return;
+        }
+        const mouseSvgX = ((event.clientX - svgRect.left) / svgRect.width) * svgWidth;
+
+        // Snap to the point closest on the X axis
+        let nearestIndex = 0;
+        let nearestDistance = Infinity;
+        coordinates.forEach((point, index) => {
+          const distance = Math.abs(point.xPosition - mouseSvgX);
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearestIndex = index;
+          }
+        });
+        showChartHover(nearestIndex);
+      }
+
+      overlay.addEventListener("pointermove", handleChartPointerMove);
+      overlay.addEventListener("pointerdown", handleChartPointerMove);
+      overlay.addEventListener("pointerleave", hideChartHover);
+      overlay.addEventListener("pointercancel", hideChartHover);
+
+      hoverArea.appendChild(svg);
+      hoverArea.appendChild(tooltipElement);
+      chartContainerElement.appendChild(hoverArea);
     }
 
     function renderHistoryTable(historyItems) {
